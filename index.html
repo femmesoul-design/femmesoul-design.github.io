@@ -286,6 +286,46 @@
     background: var(--bg-rail); color: #fff; padding: 10px 18px; border-radius: 10px;
     font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
   #composer input { background: var(--bg-composer); border: 0; padding: 13px; }
+  /* Vocal / appels / stream */
+  #call-overlay { position: fixed; inset: 0; z-index: 40; background: #000;
+    display: flex; flex-direction: column; padding: 18px; gap: 14px; }
+  .call-tiles { flex: 1; display: grid; gap: 14px; min-height: 0;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); align-content: center; }
+  .call-tile { position: relative; background: #2b2d31; border-radius: 12px;
+    min-height: 220px; display: flex; align-items: center; justify-content: center;
+    overflow: hidden; border: 2px solid transparent; }
+  .call-tile.speaking { border-color: #23a55a; }
+  .call-tile .avatar { width: 96px; height: 96px; font-size: 40px; }
+  .call-tile-video { position: absolute; inset: 0; }
+  .call-tile-video video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+  .call-tile.sharing .call-tile-avatar { display: none; }
+  .live-badge { position: absolute; top: 10px; right: 10px; z-index: 2;
+    background: #da373c; color: #fff; font-size: 11px; font-weight: 800;
+    padding: 3px 8px; border-radius: 4px; letter-spacing: .5px; }
+  .call-tile-name { position: absolute; left: 10px; bottom: 10px; z-index: 2;
+    background: rgba(0,0,0,.55); color: #fff; font-size: 13px; font-weight: 600;
+    padding: 3px 9px; border-radius: 6px; }
+  .call-waiting { color: var(--text-muted); display: flex; align-items: center;
+    justify-content: center; font-size: 15px; }
+  .call-controls { display: flex; justify-content: center; gap: 12px; }
+  .call-controls button { width: 54px; height: 54px; border-radius: 50%;
+    background: #2b2d31; font-size: 22px; color: #fff; }
+  .call-controls button:hover { background: #3a3d43; }
+  .call-controls button.active { background: #23a55a; }
+  .call-controls button.hangup { background: #da373c; }
+  .share-tabs { display: flex; gap: 8px; background: var(--bg-rail);
+    border-radius: 10px; padding: 6px; }
+  .share-tabs span { flex: 1; text-align: center; padding: 9px 4px; border-radius: 8px;
+    color: var(--text-muted); font-weight: 600; font-size: 14px; }
+  .share-tabs span.active { background: var(--bg-hover); color: var(--text-strong); }
+  .share-quality { display: flex; align-items: center; gap: 10px; }
+  .share-quality span:first-child { font-weight: 700; color: var(--text-strong); }
+  #context-menu.volume-menu { width: 240px; padding: 12px; }
+  #context-menu.volume-menu .volume-head { font-weight: 800; color: var(--text-strong);
+    margin-bottom: 8px; }
+  #context-menu.volume-menu label { display: flex; justify-content: space-between;
+    font-size: 13px; font-weight: 600; color: var(--text); margin: 10px 0 4px; }
+  #context-menu.volume-menu input[type="range"] { width: 100%; accent-color: var(--accent); }
   #voice-panel { margin: 10px; background: var(--bg-panel); border-radius: 8px; padding: 12px; }
   #voice-panel .status { color: #23a55a; font-weight: 700; font-size: 14px; }
   #voice-panel .where { font-size: 12px; color: var(--text-muted); margin: 2px 0 10px; }
@@ -968,7 +1008,7 @@ function render() {
   $('#app').dataset.pane = mobilePane;
   $('#search').placeholder = window.matchMedia('(max-width: 700px)').matches
     ? 'Rechercher' : 'Recherche ou lance une conversation';
-  renderRail(); renderSidebar(); renderProfileBar(); renderTopbar(); renderCenter(); renderRight(); renderVoicePanel(); renderCompanion();
+  renderRail(); renderSidebar(); renderProfileBar(); renderTopbar(); renderCenter(); renderRight(); renderVoicePanel(); renderCompanion(); renderCallTiles();
 }
 
 function renderRail() {
@@ -1165,8 +1205,8 @@ function renderProfileBar() {
     <button class="icon-btn ${muted ? 'off' : ''}" id="toggle-mute" title="Micro">${muted ? '🔇' : '🎤'}</button>
     <button class="icon-btn ${deafened ? 'off' : ''}" id="toggle-deafen" title="Casque">🎧</button>
     <button class="icon-btn" id="open-settings" title="Paramètres du profil">⚙️</button>`;
-  $('#toggle-mute').onclick = () => { muted = !muted; if (voiceWhere) joinVoice(voiceWhere.serverId, voiceWhere.channelId); render(); };
-  $('#toggle-deafen').onclick = () => { deafened = !deafened; if (voiceWhere) joinVoice(voiceWhere.serverId, voiceWhere.channelId); render(); };
+  $('#toggle-mute').onclick = toggleMute;
+  $('#toggle-deafen').onclick = toggleDeafen;
   $('#open-settings').onclick = () => openSettingsModal();
 }
 
@@ -1182,7 +1222,11 @@ function renderTopbar() {
     });
   } else if (view.kind === 'dm') {
     const friend = state.friends.find((f) => f.id === view.userId);
-    bar.innerHTML = `<button class="mobile-back" id="mobile-back" title="Retour">‹</button><span class="title">@ ${esc(friend ? friend.displayName : '')}</span>`;
+    bar.innerHTML = `<button class="mobile-back" id="mobile-back" title="Retour">‹</button><span class="title">@ ${esc(friend ? friend.displayName : '')}</span>
+      <span style="flex:1"></span>
+      <button class="icon-btn" id="dm-call" title="Appeler ${esc(friend ? friend.displayName : '')}">📞</button>`;
+    const callBtn = $('#dm-call');
+    if (callBtn && friend) callBtn.onclick = () => startDmCall(friend);
   } else {
     const srv = currentServer();
     const channel = srv && srv.channels.find((c) => c.id === view.channelId);
@@ -1670,13 +1714,23 @@ $('#messages').addEventListener('contextmenu', (e) => {
 
 /* ---------------- Présence vocale ---------------- */
 async function joinVoice(serverId, channelId) {
+  if (voiceWhere && voiceWhere.serverId === serverId && voiceWhere.channelId === channelId) {
+    rtc.tilesVisible = true; renderCallTiles(); return;
+  }
+  if (rtc.room && rtc.kind === 'dm') { toast('Termine d\'abord ton appel 📞'); return; }
   try {
     state = await api('/api/voice/join', { method: 'POST', body: { serverId, channelId, muted, deafened } });
     voiceWhere = { serverId, channelId };
+    const srv = state.servers.find((x) => x.id === serverId);
+    const peers = srv ? srv.voice.filter((v) => v.channelId === channelId)
+      .map((v) => v.user.id) : [];
+    await rtcJoinRoom(`srv:${serverId}:${channelId}`, 'server', peers);
+    peers.forEach((id) => { if (id !== state.me.id) rtcSignal(id, 'hello'); });
     render();
   } catch (ex) { alert(ex.message); }
 }
 async function leaveVoice() {
+  rtcLeaveRoom(true);
   try { state = await api('/api/voice/leave', { method: 'POST', body: {} }); } catch { /* déjà parti */ }
   voiceWhere = null;
   render();
@@ -1689,17 +1743,520 @@ function renderVoicePanel() {
   panel.classList.remove('hidden');
   panel.innerHTML = `
     <div class="status">📶 Voix connectée</div>
-    <div class="where">${esc(channel ? channel.name : '')} / ${esc(srv ? srv.name : '')}<br>
-      <span style="color:var(--text-faint)">Présence uniquement, sans audio réel.</span></div>
+    <div class="where">${esc(channel ? channel.name : '')} / ${esc(srv ? srv.name : '')}</div>
     <div class="controls">
       <button id="voice-mute" title="Micro">${muted ? '🔇' : '🎤'}</button>
-      <button id="voice-deafen" title="Casque">🎧</button>
+      <button id="voice-deafen" title="Sourdine">${deafened ? '🔕' : '🎧'}</button>
+      <button id="voice-share" title="Partager l'écran">🖥️</button>
+      <button id="voice-tiles" title="Voir les participants">👀</button>
       <button class="hangup" id="voice-leave" title="Raccrocher">📞</button>
     </div>`;
-  $('#voice-mute').onclick = () => { muted = !muted; joinVoice(voiceWhere.serverId, voiceWhere.channelId); };
-  $('#voice-deafen').onclick = () => { deafened = !deafened; joinVoice(voiceWhere.serverId, voiceWhere.channelId); };
+  $('#voice-mute').onclick = toggleMute;
+  $('#voice-deafen').onclick = toggleDeafen;
+  $('#voice-share').onclick = openSharePicker;
+  $('#voice-tiles').onclick = () => { rtc.tilesVisible = true; renderCallTiles(); };
   $('#voice-leave').onclick = leaveVoice;
 }
+
+/* ---------------- Vocal réel (WebRTC pair-à-pair) ----------------
+   Salons vocaux de serveur + appels MP + partage d'écran.
+   Le serveur ne relaie que la signalisation ; l'audio/vidéo va
+   directement d'un navigateur à l'autre. */
+const rtc = {
+  room: null, kind: null, // 'server' | 'dm'
+  peers: new Map(), // userId -> { pc, micAudio, screenAudio, video, sharing, screenStreamId, makingOffer, ignoreOffer }
+  localStream: null, screenStream: null, sharing: false,
+  callUserId: null, tilesVisible: true, quality: 'hd',
+};
+const userVolumes = (() => {
+  try { return JSON.parse(localStorage.getItem('lust_volumes') || '{}'); }
+  catch { return {}; }
+})();
+function volumeFor(userId) {
+  return userVolumes[userId] || { mic: 1, stream: 1, muted: false };
+}
+function saveVolume(userId, patch) {
+  userVolumes[userId] = { ...volumeFor(userId), ...patch };
+  try { localStorage.setItem('lust_volumes', JSON.stringify(userVolumes)); } catch { /* plein */ }
+  applyPeerVolume(userId);
+}
+function applyPeerVolume(userId) {
+  const peer = rtc.peers.get(userId);
+  if (!peer) return;
+  const v = volumeFor(userId);
+  if (peer.micAudio) {
+    peer.micAudio.volume = Math.min(1, v.mic);
+    peer.micAudio.muted = deafened || v.muted;
+  }
+  if (peer.screenAudio) {
+    peer.screenAudio.volume = Math.min(1, v.stream);
+    peer.screenAudio.muted = deafened || v.muted;
+  }
+}
+async function rtcSignal(to, kind, payload) {
+  if (!rtc.room) return;
+  try {
+    await api('/api/rtc/signal', { method: 'POST',
+      body: { room: rtc.room, to, kind, ...(payload !== undefined ? { payload } : {}) } });
+  } catch { /* signal perdu : ICE finira par échouer proprement */ }
+}
+async function ensureMic() {
+  if (rtc.localStream) return rtc.localStream;
+  try {
+    rtc.localStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      video: false,
+    });
+  } catch {
+    toast('Micro inaccessible : tu écoutes sans parler 🎧');
+    rtc.localStream = new MediaStream();
+    muted = true;
+  }
+  rtcApplyMute();
+  return rtc.localStream;
+}
+function rtcApplyMute() {
+  if (rtc.localStream) {
+    rtc.localStream.getAudioTracks().forEach((t) => { t.enabled = !muted && !deafened; });
+  }
+  rtc.peers.forEach((peer, userId) => applyPeerVolume(userId));
+}
+function rtcPeer(userId) {
+  let peer = rtc.peers.get(userId);
+  if (peer) return peer;
+  const pc = new RTCPeerConnection({
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+    ],
+  });
+  peer = { pc, micAudio: null, screenAudio: null, video: null,
+    sharing: false, screenStreamId: null, makingOffer: false, ignoreOffer: false };
+  rtc.peers.set(userId, peer);
+  if (rtc.localStream) {
+    rtc.localStream.getTracks().forEach((t) => pc.addTrack(t, rtc.localStream));
+  }
+  if (rtc.sharing && rtc.screenStream) {
+    rtc.screenStream.getTracks().forEach((t) => pc.addTrack(t, rtc.screenStream));
+    rtcSignal(userId, 'share-on', { streamId: rtc.screenStream.id });
+  }
+  pc.onicecandidate = (e) => {
+    if (e.candidate) rtcSignal(userId, 'ice', e.candidate.toJSON());
+  };
+  pc.ontrack = (e) => {
+    const stream = e.streams[0] || new MediaStream([e.track]);
+    if (e.track.kind === 'video') {
+      peer.sharing = true;
+      peer.screenStreamId = stream.id;
+      if (!peer.video) {
+        peer.video = document.createElement('video');
+        peer.video.autoplay = true; peer.video.playsInline = true; peer.video.muted = true;
+      }
+      peer.video.srcObject = stream;
+      e.track.onended = () => { peer.sharing = false; renderCallTiles(); };
+    } else if (stream.id === peer.screenStreamId) {
+      if (!peer.screenAudio) { peer.screenAudio = new Audio(); peer.screenAudio.autoplay = true; }
+      peer.screenAudio.srcObject = stream;
+    } else {
+      if (!peer.micAudio) { peer.micAudio = new Audio(); peer.micAudio.autoplay = true; }
+      peer.micAudio.srcObject = stream;
+      watchSpeaking(stream, userId);
+    }
+    applyPeerVolume(userId);
+    renderCallTiles();
+  };
+  pc.onnegotiationneeded = async () => {
+    try {
+      peer.makingOffer = true;
+      await pc.setLocalDescription();
+      await rtcSignal(userId, 'offer', pc.localDescription.toJSON());
+    } catch { /* renégociation concurrente */ } finally { peer.makingOffer = false; }
+  };
+  pc.onconnectionstatechange = () => {
+    if (['failed', 'closed'].includes(pc.connectionState)) {
+      // On garde la tuile : l'utilisateur est peut-être encore présent.
+      renderCallTiles();
+    }
+  };
+  return peer;
+}
+function rtcClosePeer(userId) {
+  const peer = rtc.peers.get(userId);
+  if (!peer) return;
+  try { peer.pc.close(); } catch { /* déjà fermé */ }
+  [peer.micAudio, peer.screenAudio].forEach((a) => { if (a) a.srcObject = null; });
+  rtc.peers.delete(userId);
+  renderCallTiles();
+}
+async function rtcHandleSignal(sig) {
+  const from = sig.from;
+  if (sig.kind === 'invite') {
+    if (rtc.room) { // déjà en vocal/appel : on refuse poliment
+      const room = rtc.room;
+      rtc.room = sig.room;
+      await rtcSignal(from, 'decline');
+      rtc.room = room;
+      return;
+    }
+    openIncomingCall(from, sig.room);
+    return;
+  }
+  if (!rtc.room || sig.room !== rtc.room) return;
+  if (sig.kind === 'accept') {
+    toast('Appel accepté 💗');
+    rtcPeer(from); // déclenche l'offre via onnegotiationneeded
+    renderCallTiles();
+    return;
+  }
+  if (sig.kind === 'decline') {
+    toast('Appel refusé… 💔');
+    rtcLeaveRoom(false);
+    return;
+  }
+  if (sig.kind === 'end' || sig.kind === 'bye') {
+    rtcClosePeer(from);
+    if (rtc.kind === 'dm') { toast('Appel terminé'); rtcLeaveRoom(false); }
+    return;
+  }
+  if (sig.kind === 'hello') {
+    rtcPeer(from);
+    return;
+  }
+  if (sig.kind === 'share-on') {
+    const peer = rtcPeer(from);
+    peer.sharing = true;
+    peer.screenStreamId = sig.payload && sig.payload.streamId;
+    renderCallTiles();
+    return;
+  }
+  if (sig.kind === 'share-off') {
+    const peer = rtc.peers.get(from);
+    if (peer) { peer.sharing = false; if (peer.video) peer.video.srcObject = null; }
+    renderCallTiles();
+    return;
+  }
+  const peer = rtcPeer(from);
+  const pc = peer.pc;
+  try {
+    if (sig.kind === 'offer') {
+      const polite = state.me.id < from;
+      const collision = peer.makingOffer || pc.signalingState !== 'stable';
+      peer.ignoreOffer = !polite && collision;
+      if (peer.ignoreOffer) return;
+      await pc.setRemoteDescription(sig.payload);
+      await pc.setLocalDescription();
+      await rtcSignal(from, 'answer', pc.localDescription.toJSON());
+    } else if (sig.kind === 'answer') {
+      await pc.setRemoteDescription(sig.payload);
+    } else if (sig.kind === 'ice') {
+      try { await pc.addIceCandidate(sig.payload); }
+      catch { if (!peer.ignoreOffer) throw new Error('ice'); }
+    }
+  } catch { /* signal périmé */ }
+}
+let rtcPolling = false;
+async function rtcPollSignals() {
+  if (!state || rtcPolling) return;
+  rtcPolling = true;
+  try {
+    const { signals } = await api('/api/rtc/signals');
+    for (const sig of signals) await rtcHandleSignal(sig);
+  } catch { /* hors ligne */ } finally { rtcPolling = false; }
+}
+setInterval(rtcPollSignals, 1500);
+
+async function rtcJoinRoom(room, kind, peerIds) {
+  if (rtc.room && rtc.room !== room) rtcLeaveRoom(true);
+  rtc.room = room; rtc.kind = kind; rtc.tilesVisible = true;
+  await ensureMic();
+  (peerIds || []).forEach((id) => { if (id !== state.me.id) rtcPeer(id); });
+  renderCallTiles();
+}
+function rtcLeaveRoom(notify) {
+  if (notify && rtc.room) {
+    rtc.peers.forEach((peer, userId) => rtcSignal(userId, 'bye'));
+    if (rtc.kind === 'dm' && rtc.callUserId) rtcSignal(rtc.callUserId, 'end');
+  }
+  stopScreenShare(false);
+  [...rtc.peers.keys()].forEach(rtcClosePeer);
+  rtc.room = null; rtc.kind = null; rtc.callUserId = null;
+  if (rtc.localStream) {
+    rtc.localStream.getTracks().forEach((t) => t.stop());
+    rtc.localStream = null;
+  }
+  renderCallTiles();
+}
+// Appel MP
+async function startDmCall(friend) {
+  if (rtc.room) { toast('Tu es déjà en vocal 📞'); return; }
+  const room = 'dm:' + [state.me.id, friend.id].sort().join(':');
+  rtc.callUserId = friend.id;
+  await rtcJoinRoom(room, 'dm', []);
+  await rtcSignal(friend.id, 'invite');
+  toast(`Appel vers ${friend.displayName}… 📞`);
+  render();
+}
+function openIncomingCall(fromId, room) {
+  const friend = state.friends.find((f) => f.id === fromId);
+  const name = friend ? friend.displayName : 'Un ami';
+  openModal(`${modalHead('Appel entrant')}
+    <div class="body" style="text-align:center">
+      <div style="display:flex;justify-content:center;margin:10px 0">
+        ${friend ? avatarHtml(friend, false, false, false) : ''}</div>
+      <p style="font-size:17px"><b>${esc(name)}</b> t'appelle sur Lust 📞</p>
+      <p class="notice hidden" id="call-notice"></p>
+    </div>
+    <footer style="justify-content:center;gap:14px">
+      <button class="btn danger" id="call-decline">Refuser</button>
+      <button class="btn blue" id="call-accept">Accepter 💗</button>
+    </footer>`);
+  $('#call-decline').onclick = async () => {
+    rtc.room = room;
+    await rtcSignal(fromId, 'decline');
+    rtc.room = null;
+    closeModal();
+  };
+  $('#call-accept').onclick = async () => {
+    closeModal();
+    rtc.callUserId = fromId;
+    await rtcJoinRoom(room, 'dm', []);
+    await rtcSignal(fromId, 'accept');
+    render();
+  };
+}
+// Partage d'écran façon Discord (choix qualité, puis sélecteur système)
+function openSharePicker() {
+  if (!rtc.room) { toast('Rejoins d\u2019abord un vocal ou un appel 📞'); return; }
+  if (rtc.sharing) { stopScreenShare(true); render(); return; }
+  openModal(`${modalHead('Partager ton écran')}
+    <div class="body">
+      <div class="share-tabs">
+        <span class="active">🗔 Applications</span><span>🖥️ Écran entier</span><span>📷 Appareils</span>
+      </div>
+      <p style="color:var(--text-muted);font-size:14px;margin:12px 0">
+        Choisis la qualité, puis la fenêtre ou l'écran à partager.
+        Le sélecteur de Chrome s'ouvrira : les navigateurs l'imposent
+        pour ta sécurité, aucun site ne peut choisir à ta place.</p>
+      <div class="share-quality">
+        <span>Qualité</span>
+        <button type="button" class="btn ${rtc.quality === 'sd' ? 'blue' : 'ghost'}" data-quality="sd">SD · 720p</button>
+        <button type="button" class="btn ${rtc.quality === 'hd' ? 'blue' : 'ghost'}" data-quality="hd">HD · 1080p</button>
+        <span style="color:var(--text-faint)">30 fps</span>
+      </div>
+      <p class="notice hidden" id="share-notice"></p>
+    </div>
+    <footer>
+      <button class="btn ghost" id="share-cancel">Annuler</button>
+      <button class="btn blue" id="share-start">Choisir ce que je partage</button>
+    </footer>`, true);
+  document.querySelectorAll('[data-quality]').forEach((b) => {
+    b.onclick = () => { rtc.quality = b.dataset.quality; openSharePicker(); };
+  });
+  $('#share-cancel').onclick = closeModal;
+  $('#share-start').onclick = async () => {
+    const hd = rtc.quality === 'hd';
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { width: { ideal: hd ? 1920 : 1280 }, height: { ideal: hd ? 1080 : 720 },
+          frameRate: { ideal: 30, max: 30 } },
+        audio: true,
+      });
+      rtc.screenStream = stream;
+      rtc.sharing = true;
+      stream.getVideoTracks()[0].onended = () => { stopScreenShare(true); render(); };
+      rtc.peers.forEach((peer, userId) => {
+        stream.getTracks().forEach((t) => peer.pc.addTrack(t, stream));
+        rtcSignal(userId, 'share-on', { streamId: stream.id });
+      });
+      closeModal();
+      render();
+      toast('Tu partages ton écran 🖥️ EN DIRECT');
+    } catch {
+      const n = $('#share-notice');
+      if (n) { n.textContent = 'Partage annulé.'; n.className = 'notice err'; }
+    }
+  };
+}
+function stopScreenShare(notify) {
+  if (!rtc.sharing) return;
+  rtc.sharing = false;
+  if (rtc.screenStream) {
+    const tracks = rtc.screenStream.getTracks();
+    rtc.peers.forEach((peer, userId) => {
+      peer.pc.getSenders()
+        .filter((sender) => tracks.includes(sender.track))
+        .forEach((sender) => peer.pc.removeTrack(sender));
+      if (notify) rtcSignal(userId, 'share-off');
+    });
+    tracks.forEach((t) => t.stop());
+    rtc.screenStream = null;
+  }
+  renderCallTiles();
+}
+// Indicateur « parle » (anneau vert façon Discord)
+const speakingUsers = new Set();
+let audioCtx = null;
+function watchSpeaking(stream, userId) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const source = audioCtx.createMediaStreamSource(stream);
+    const analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 512;
+    source.connect(analyser);
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    const tick = () => {
+      if (!rtc.peers.has(userId)) return;
+      analyser.getByteFrequencyData(data);
+      const level = data.reduce((a, b) => a + b, 0) / data.length;
+      const speaking = level > 12;
+      if (speaking !== speakingUsers.has(userId)) {
+        if (speaking) speakingUsers.add(userId); else speakingUsers.delete(userId);
+        document.querySelectorAll(`[data-tile="${userId}"]`)
+          .forEach((el) => el.classList.toggle('speaking', speaking));
+      }
+      setTimeout(tick, 150);
+    };
+    tick();
+  } catch { /* pas d'analyseur */ }
+}
+// Tuiles vocales façon 2e capture
+function callTileHtml(user, isMe) {
+  const peer = isMe ? null : rtc.peers.get(user.id);
+  const sharing = isMe ? rtc.sharing : !!(peer && peer.sharing);
+  return `<div class="call-tile ${sharing ? 'sharing' : ''}" data-tile="${user.id}">
+    ${sharing ? '<span class="live-badge">EN DIRECT</span>' : ''}
+    <div class="call-tile-video" data-video-for="${user.id}"></div>
+    <div class="call-tile-avatar">${avatarHtml(user, false, false, false)}</div>
+    <span class="call-tile-name">${esc(user.displayName)}${isMe ? ' (toi)' : ''}
+      ${isMe && muted ? ' 🔇' : ''}${!isMe && volumeFor(user.id).muted ? ' 🔇' : ''}</span>
+  </div>`;
+}
+let lastCallSignature = '';
+function renderCallTiles(force = false) {
+  let overlay = $('#call-overlay');
+  if (!rtc.room || !rtc.tilesVisible || !state) {
+    if (overlay) overlay.remove();
+    lastCallSignature = '';
+    return;
+  }
+  const signature = [rtc.room, muted, deafened, rtc.sharing,
+    ...[...rtc.peers.entries()].map(([id, peer]) => id + ':' + peer.sharing +
+      ':' + volumeFor(id).muted)].join('|');
+  if (!force && overlay && signature === lastCallSignature) return;
+  lastCallSignature = signature;
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.id = 'call-overlay';
+    document.body.appendChild(overlay);
+  }
+  const others = [...rtc.peers.keys()]
+    .map((id) => findUser(id) || { id, displayName: 'Utilisateur' });
+  overlay.innerHTML = `
+    <div class="call-tiles">
+      ${callTileHtml(state.me, true)}
+      ${others.map((u) => callTileHtml(u, false)).join('')}
+      ${others.length === 0 ? '<div class="call-waiting">En attente des autres… 💗</div>' : ''}
+    </div>
+    <div class="call-controls">
+      <button id="call-mute" title="Micro">${muted ? '🔇' : '🎤'}</button>
+      <button id="call-deafen" title="Sourdine">${deafened ? '🔕' : '🎧'}</button>
+      <button id="call-share" title="Partager l'écran" class="${rtc.sharing ? 'active' : ''}">🖥️</button>
+      <button id="call-hide" title="Masquer les tuiles">⌄</button>
+      <button id="call-hangup" class="hangup" title="Raccrocher">📞</button>
+    </div>`;
+  // Branche les vidéos (les éléments persistent entre rendus)
+  const myBox = overlay.querySelector('[data-video-for="' + state.me.id + '"]');
+  if (rtc.sharing && rtc.screenStream && myBox) {
+    const v = document.createElement('video');
+    v.autoplay = true; v.playsInline = true; v.muted = true;
+    v.srcObject = rtc.screenStream;
+    myBox.appendChild(v);
+  }
+  rtc.peers.forEach((peer, userId) => {
+    const box = overlay.querySelector('[data-video-for="' + userId + '"]');
+    if (box && peer.video && peer.sharing) box.appendChild(peer.video);
+  });
+  overlay.querySelectorAll('.call-tile').forEach((tile) => {
+    tile.oncontextmenu = (e) => {
+      e.preventDefault();
+      const userId = tile.dataset.tile;
+      if (userId !== state.me.id) openUserVolumeMenu(userId, e.clientX, e.clientY);
+    };
+  });
+  $('#call-mute').onclick = () => toggleMute();
+  $('#call-deafen').onclick = () => toggleDeafen();
+  $('#call-share').onclick = openSharePicker;
+  $('#call-hide').onclick = () => { rtc.tilesVisible = false; renderCallTiles(); };
+  $('#call-hangup').onclick = () => {
+    if (rtc.kind === 'server') leaveVoice();
+    else { rtcLeaveRoom(true); render(); }
+  };
+}
+function toggleMute() {
+  muted = !muted;
+  rtcApplyMute();
+  if (voiceWhere) syncVoicePresence();
+  render();
+}
+function toggleDeafen() {
+  deafened = !deafened;
+  rtcApplyMute();
+  if (voiceWhere) syncVoicePresence();
+  render();
+}
+async function syncVoicePresence() {
+  try {
+    state = await api('/api/voice/join', { method: 'POST',
+      body: { serverId: voiceWhere.serverId, channelId: voiceWhere.channelId, muted, deafened } });
+  } catch { /* présence déjà à jour */ }
+}
+// Clic droit sur un utilisateur : volume micro/stream, mute pour moi (3e capture)
+function openUserVolumeMenu(userId, x, y) {
+  const user = findUser(userId);
+  const v = volumeFor(userId);
+  const peer = rtc.peers.get(userId);
+  closeContextMenu();
+  const menu = document.createElement('div');
+  menu.id = 'context-menu';
+  menu.className = 'volume-menu';
+  menu.innerHTML = `
+    <div class="volume-head">${esc(user ? user.displayName : 'Utilisateur')}</div>
+    <label>Volume du micro <span id="vol-mic-val">${Math.round(v.mic * 100)}%</span></label>
+    <input type="range" id="vol-mic" min="0" max="100" value="${Math.round(v.mic * 100)}">
+    ${peer && peer.sharing ? `
+    <label>Volume du stream <span id="vol-stream-val">${Math.round(v.stream * 100)}%</span></label>
+    <input type="range" id="vol-stream" min="0" max="100" value="${Math.round(v.stream * 100)}">` : ''}
+    <button type="button" class="item" id="vol-mute">${v.muted ? '🔔 Réactiver pour moi' : '🔇 Rendre muet (pour moi)'}</button>
+    <button type="button" class="item" id="vol-profile">Voir le profil</button>`;
+  document.body.appendChild(menu);
+  menu.style.left = Math.min(x, window.innerWidth - 250) + 'px';
+  menu.style.top = Math.min(y, window.innerHeight - 260) + 'px';
+  menu.addEventListener('click', (e) => e.stopPropagation());
+  $('#vol-mic').oninput = (e) => {
+    $('#vol-mic-val').textContent = e.target.value + '%';
+    saveVolume(userId, { mic: e.target.value / 100 });
+  };
+  const streamSlider = $('#vol-stream');
+  if (streamSlider) streamSlider.oninput = (e) => {
+    $('#vol-stream-val').textContent = e.target.value + '%';
+    saveVolume(userId, { stream: e.target.value / 100 });
+  };
+  $('#vol-mute').onclick = () => {
+    saveVolume(userId, { muted: !volumeFor(userId).muted });
+    closeContextMenu(); renderCallTiles();
+  };
+  $('#vol-profile').onclick = () => { closeContextMenu(); openProfileModal(userId); };
+}
+document.addEventListener('contextmenu', (e) => {
+  const avatar = e.target.closest('.avatar[data-profile]');
+  if (!avatar || !state) return;
+  const userId = avatar.dataset.profile;
+  if (userId === state.me.id) return;
+  e.preventDefault();
+  e.stopPropagation();
+  openUserVolumeMenu(userId, e.clientX, e.clientY);
+}, true);
+
 
 /* ---------------- Fenêtres modales ---------------- */
 function openModal(html, wide = false) {
@@ -2573,6 +3130,7 @@ function openCropModal(file, { shape = 'circle', onApply, onCancel } = {}) {
 /* ---------------- Actualisation ---------------- */
 setInterval(async () => {
   if (!state) return;
+  if (document.hidden && !voiceWhere) return; // onglet caché : on économise tout
   try {
     if (voiceWhere) {
       state = await api('/api/voice/join', { method: 'POST',
@@ -2583,11 +3141,17 @@ setInterval(async () => {
     const active = document.activeElement;
     const typing = active && (active.id === 'composer-input' || active.id === 'search' ||
                               active.id === 'add-friend-input');
-    if (!typing && !$('#modal-root').innerHTML) render();
-    if (view.kind === 'dm' || view.kind === 'server') loadMessages();
+    if (!typing && !$('#modal-root').innerHTML && !document.hidden) render();
+    if (!document.hidden && (view.kind === 'dm' || view.kind === 'server')) loadMessages();
   } catch { /* hors ligne ou session expirée : on réessaiera */ }
 }, 3000);
 
+// Précharge les expressions du compagnon quand le navigateur souffle
+(window.requestIdleCallback || ((fn) => setTimeout(fn, 2000)))(() => {
+  ['happy', 'shocked', 'blazed', 'veryHappy'].forEach((k) => {
+    const img = new Image(); img.src = COMPANION_IMAGES[k];
+  });
+});
 (async () => {
   renderAuth();
   try {
