@@ -260,6 +260,28 @@
   .category-title.collapsed .chev { transform: rotate(-90deg); }
   select { width: 100%; padding: 10px; border-radius: 8px; background: var(--bg-input);
     color: var(--text); border: 1px solid var(--border); margin-bottom: 12px; }
+  /* Compagnon Femme Soule */
+  #companion { position: fixed; z-index: 60; width: 170px; height: 205px;
+    cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #companion:active { cursor: grabbing; }
+  #companion .companion-img { position: absolute; left: 0; top: 0; width: 170px;
+    height: 173px; object-fit: contain; pointer-events: none; }
+  #companion .companion-diamond { position: absolute; left: 50%; bottom: -38px;
+    width: 92px; height: 92px; transform: translateX(-50%) rotate(45deg);
+    background: linear-gradient(135deg, #ffb7d5, #eb459e);
+    border: 3px solid #fff3; border-radius: 14px;
+    box-shadow: 0 8px 24px rgba(235,69,158,.45); pointer-events: none; }
+  #companion .companion-bubble { position: absolute; bottom: 196px; left: 50%;
+    transform: translateX(-50%); width: max-content; max-width: 220px;
+    background: #fff; color: #2b2135; font-size: 14px; font-weight: 600;
+    padding: 9px 13px; border-radius: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.35);
+    text-align: center; pointer-events: none; }
+  #companion .companion-bubble::after { content: ''; position: absolute;
+    left: 50%; bottom: -7px; width: 14px; height: 14px; background: #fff;
+    transform: translateX(-50%) rotate(45deg); border-radius: 2px; }
+  .companion-choice { display: flex; align-items: center; gap: 14px;
+    background: var(--bg-hover); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+  .companion-choice img { width: 64px; height: 65px; object-fit: contain; }
   #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 300;
     background: var(--bg-rail); color: #fff; padding: 10px 18px; border-radius: 10px;
     font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
@@ -660,6 +682,9 @@ const linkifyBio = (bio) => esc(bio).replace(
 function openProfileModal(userId) {
   const user = findUser(userId);
   if (!user) return;
+  if (state && user.id !== state.me.id) {
+    companionReact('profile', 'blazed', 'tu me trompes ?');
+  }
   const me = state.me;
   const isSelf = user.id === me.id;
   const isFriend = state.friends.some((f) => f.id === user.id);
@@ -715,6 +740,7 @@ function openProfileModal(userId) {
       try {
         state = await api('/api/friends/request',
           { method: 'POST', body: { username: user.username } });
+        companionReact('friend', 'blazed', "c'est mieux quand tu parles à moi...");
         render(); openProfileModal(user.id);
       } catch (ex) { notice(ex.message); }
     };
@@ -760,6 +786,7 @@ async function openServerTagModal(serverId) {
     }
     try {
       state = await api(`/api/servers/${srv.id}/join`, { method: 'POST', body: {} });
+      companionReact('join', 'happy', 'plus de temps à deux, darling ?');
       render();
       openServerTagModal(srv.id);
     } catch (ex) {
@@ -828,13 +855,120 @@ function currentServer() {
   return view.kind === 'server' ? state.servers.find((s) => s.id === view.serverId) : null;
 }
 
+/* ---------------- Compagnon Femme Soule ---------------- */
+const COMPANION_BASE = 'https://femmesoul-design.github.io/companion/';
+const COMPANION_IMAGES = {
+  idle: COMPANION_BASE + 'idle.gif',
+  happy: COMPANION_BASE + 'happy.gif',
+  shocked: COMPANION_BASE + 'shocked.gif',
+  blazed: COMPANION_BASE + 'blazed.gif',
+  veryHappy: COMPANION_BASE + 'very_happy.gif',
+};
+let companionTimer = null;
+let companionClicks = [];
+let companionAnnoyedUntil = 0;
+const companionLastSpoke = {};
+let companionVoice = null;
+function companionEquipped() {
+  return !!(state && state.me && (state.me.companion || 'femme-soule') === 'femme-soule');
+}
+function renderCompanion() {
+  let el = $('#companion');
+  if (!companionEquipped()) { if (el) el.remove(); return; }
+  if (el) return;
+  el = document.createElement('div');
+  el.id = 'companion';
+  el.title = 'Femme Soule 💗 (déplace-moi !)';
+  el.innerHTML = `<div class="companion-bubble hidden"></div>
+    <img class="companion-img" src="${COMPANION_IMAGES.idle}" alt="Femme Soule">
+    <div class="companion-diamond"></div>`;
+  document.body.appendChild(el);
+  // Position : sauvegardée sur cet appareil, sinon bas-droite
+  let pos = null;
+  try { pos = JSON.parse(localStorage.getItem('lust_companion_pos') || 'null'); } catch { pos = null; }
+  const place = (x, y) => {
+    const maxX = Math.max(0, window.innerWidth - 170);
+    const maxY = Math.max(0, window.innerHeight - 205);
+    el.style.left = Math.min(Math.max(0, x), maxX) + 'px';
+    el.style.top = Math.min(Math.max(0, y), maxY) + 'px';
+  };
+  if (pos && typeof pos.x === 'number') place(pos.x, pos.y);
+  else place(window.innerWidth - 196, window.innerHeight - 248);
+  // Déplacement au doigt / à la souris, clic = chatouilles
+  let drag = null;
+  el.addEventListener('pointerdown', (e) => {
+    drag = { startX: e.clientX, startY: e.clientY,
+      left: el.offsetLeft, top: el.offsetTop, moved: false };
+    el.setPointerCapture(e.pointerId);
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
+    if (Math.abs(dx) + Math.abs(dy) > 6) drag.moved = true;
+    if (drag.moved) place(drag.left + dx, drag.top + dy);
+  });
+  el.addEventListener('pointerup', () => {
+    if (!drag) return;
+    const wasDrag = drag.moved;
+    drag = null;
+    try {
+      localStorage.setItem('lust_companion_pos',
+        JSON.stringify({ x: el.offsetLeft, y: el.offsetTop }));
+    } catch { /* stockage plein */ }
+    if (!wasDrag) companionPoked();
+  });
+}
+function companionSpeak(image, text, seconds = 4) {
+  if (!companionEquipped()) return;
+  renderCompanion();
+  const el = $('#companion');
+  if (!el) return;
+  el.querySelector('.companion-img').src = COMPANION_IMAGES[image] || COMPANION_IMAGES.idle;
+  const bubble = el.querySelector('.companion-bubble');
+  bubble.textContent = text;
+  bubble.classList.remove('hidden');
+  try {
+    if (!companionVoice) companionVoice = new Audio(COMPANION_BASE + 'voice.mp3');
+    companionVoice.currentTime = 0;
+    companionVoice.play().catch(() => { /* lecture bloquée par le navigateur */ });
+  } catch { /* pas d'audio */ }
+  clearTimeout(companionTimer);
+  companionTimer = setTimeout(() => {
+    const cur = $('#companion');
+    if (!cur) return;
+    cur.querySelector('.companion-img').src = COMPANION_IMAGES.idle;
+    cur.querySelector('.companion-bubble').classList.add('hidden');
+  }, seconds * 1000);
+}
+// Réactions répétitives : pas plus d'une fois toutes les 20 secondes par type
+function companionReact(kind, image, text, seconds = 4) {
+  const now = Date.now();
+  if (now < companionAnnoyedUntil) return;
+  if (companionLastSpoke[kind] && now - companionLastSpoke[kind] < 20000) return;
+  companionLastSpoke[kind] = now;
+  companionSpeak(image, text, seconds);
+}
+function companionPoked() {
+  const now = Date.now();
+  if (now < companionAnnoyedUntil) return;
+  companionClicks = companionClicks.filter((t) => now - t < 6000);
+  companionClicks.push(now);
+  if (companionClicks.length >= 10) {
+    companionClicks = [];
+    companionAnnoyedUntil = now + 5000;
+    companionSpeak('blazed', "c'est plus drôle...", 5);
+    return;
+  }
+  companionSpeak('veryHappy', 'arrête ça chatouille !!', 3);
+}
+
 function render() {
   if (!state) return;
   if (view.kind === 'server' && !currentServer()) view = { kind: 'friends', tab: 'online' };
   $('#app').dataset.pane = mobilePane;
   $('#search').placeholder = window.matchMedia('(max-width: 700px)').matches
     ? 'Rechercher' : 'Recherche ou lance une conversation';
-  renderRail(); renderSidebar(); renderProfileBar(); renderTopbar(); renderCenter(); renderRight(); renderVoicePanel();
+  renderRail(); renderSidebar(); renderProfileBar(); renderTopbar(); renderCenter(); renderRight(); renderVoicePanel(); renderCompanion();
 }
 
 function renderRail() {
@@ -1097,6 +1231,7 @@ function renderCenter() {
       const notice = $('#add-friend-notice');
       try {
         state = await api('/api/friends/request', { method: 'POST', body: { username: $('#add-friend-input').value } });
+        companionReact('friend', 'blazed', "c'est mieux quand tu parles à moi...");
         render();
         const n = $('#add-friend-notice');
         if (n) { n.textContent = 'Demande envoyée !'; n.className = 'notice ok'; }
@@ -1279,6 +1414,9 @@ $('#composer-form').addEventListener('submit', async (e) => {
   try {
     await api(url, { method: 'POST', body: {
       text, ...(image ? { image } : {}), ...(replyToId ? { replyToId } : {}) } });
+    if (view.kind === 'dm') {
+      companionReact('dm', 'blazed', "c'est mieux quand tu parles à moi...");
+    }
     setReplyingTo(null);
     loadMessages();
   } catch (ex) {
@@ -1321,6 +1459,14 @@ function openImageModal(src) {
     } catch { notice("Copie impossible dans ce navigateur : utilise Télécharger, ou clic droit sur l'image."); }
   };
 }
+let companionLongMessage = false;
+$('#composer-input').addEventListener('input', (e) => {
+  const long = e.target.value.length > 500;
+  if (long && !companionLongMessage) {
+    companionSpeak('shocked', "tu m'écris un poème ??");
+  }
+  companionLongMessage = long;
+});
 $('#search').addEventListener('input', (e) => {
   const q = e.target.value.trim().toLowerCase();
   if (!q) return;
@@ -1603,6 +1749,7 @@ function openServerModal() {
     try {
       const data = await api('/api/servers/join', { method: 'POST', body: { code: $('#join-code').value } });
       state = data;
+      companionReact('join', 'happy', 'plus de temps à deux, darling ?');
       const srv = state.servers.find((s) => s.id === data.joinedServerId);
       view = { kind: 'server', serverId: srv.id, channelId: srv.channels.find((c) => c.type === 'text').id };
       mobilePane = 'list'; closeModal(); render(); loadMessages();
@@ -1830,10 +1977,58 @@ function openSettingsModal(draft = null, tab = 'profil') {
     banner: me.banner || null, bio: me.bio || '',
   };
   const usernameLocked = me.nextUsernameChangeAt && me.nextUsernameChangeAt > Date.now();
+  if (tab === 'compagnon') {
+    const current = me.companion || 'femme-soule';
+    openModal(`${modalHead('Paramètres du profil')}
+      <div class="body"><div class="settings-layout">
+        ${settingsNavHtml('compagnon', [['profil', 'Profil'], ['tags', 'Tags'], ['compagnon', 'Compagnon'], ['installation', 'Installation']])}
+        <div class="settings-content">
+          <p style="color:var(--text-muted);font-size:14px;margin-bottom:14px">
+            Un compagnon qui vit sur ton écran : déplace-le où tu veux,
+            appuie dessus… mais pas trop, elle n'aime pas ça.</p>
+          <div class="companion-choice">
+            <img src="${COMPANION_IMAGES.idle}" alt="Femme Soule">
+            <div class="who" style="flex:1"><b>Femme Soule</b>
+              <span>Elle te surveille, darling~ 💗</span></div>
+            <button type="button" class="btn ${current === 'femme-soule' ? 'ghost' : 'blue'}"
+              data-companion="femme-soule" ${current === 'femme-soule' ? 'disabled' : ''}>
+              ${current === 'femme-soule' ? 'Équipée ✓' : 'Équiper'}</button>
+          </div>
+          <div class="companion-choice">
+            <div style="width:64px;text-align:center;font-size:30px">🚫</div>
+            <div class="who" style="flex:1"><b>Aucun</b>
+              <span>Personne sur ton écran.</span></div>
+            <button type="button" class="btn ${current === 'aucun' ? 'ghost' : 'blue'}"
+              data-companion="aucun" ${current === 'aucun' ? 'disabled' : ''}>
+              ${current === 'aucun' ? 'Équipé ✓' : 'Équiper'}</button>
+          </div>
+          <p class="notice hidden" id="companion-notice"></p>
+        </div>
+      </div></div>
+      <footer><button class="btn blue" id="compagnon-close">Fermer</button></footer>`, true);
+    wireSettingsNav((next) => openSettingsModal(d, next));
+    $('#compagnon-close').onclick = closeModal;
+    document.querySelectorAll('[data-companion]').forEach((b) => {
+      b.onclick = async () => {
+        try {
+          state = await api('/api/profile', { method: 'PUT',
+            body: { companion: b.dataset.companion } });
+          render(); openSettingsModal(d, 'compagnon');
+          if (b.dataset.companion === 'femme-soule') {
+            companionSpeak('happy', 'je suis là, darling~ 💗');
+          }
+        } catch (ex) {
+          const n = $('#companion-notice');
+          if (n) { n.textContent = ex.message; n.className = 'notice err'; }
+        }
+      };
+    });
+    return;
+  }
   if (tab === 'installation') {
     openModal(`${modalHead('Paramètres du profil')}
       <div class="body"><div class="settings-layout">
-        ${settingsNavHtml('installation', [['profil', 'Profil'], ['tags', 'Tags'], ['installation', 'Installation']])}
+        ${settingsNavHtml('installation', [['profil', 'Profil'], ['tags', 'Tags'], ['compagnon', 'Compagnon'], ['installation', 'Installation']])}
         <div class="settings-content">
           <p style="color:var(--text-muted);font-size:14px;margin-bottom:14px">
             Installe Lust comme une vraie application, avec son icône cœurs.
@@ -1856,7 +2051,7 @@ function openSettingsModal(draft = null, tab = 'profil') {
     const taggedServers = state.servers.filter((srv) => srv.tagText);
     openModal(`${modalHead('Paramètres du profil')}
       <div class="body"><div class="settings-layout">
-        ${settingsNavHtml('tags', [['profil', 'Profil'], ['tags', 'Tags'], ['installation', 'Installation']])}
+        ${settingsNavHtml('tags', [['profil', 'Profil'], ['tags', 'Tags'], ['compagnon', 'Compagnon'], ['installation', 'Installation']])}
         <div class="settings-content">
           <p style="color:var(--text-muted);font-size:14px;margin-bottom:12px">
             Équipe le tag d'un de tes serveurs : il s'affichera à côté de ton pseudo partout.</p>
@@ -1917,7 +2112,7 @@ function openSettingsModal(draft = null, tab = 'profil') {
   }
   openModal(`${modalHead('Paramètres du profil')}
     <div class="body"><div class="settings-layout">
-      ${settingsNavHtml('profil', [['profil', 'Profil'], ['tags', 'Tags'], ['installation', 'Installation']])}
+      ${settingsNavHtml('profil', [['profil', 'Profil'], ['tags', 'Tags'], ['compagnon', 'Compagnon'], ['installation', 'Installation']])}
       <div class="settings-content">
       <div class="preview-card">
         <div class="preview-banner" id="settings-banner-preview"${bannerStyle(d.banner)}></div>
@@ -2047,6 +2242,7 @@ function openSettingsModal(draft = null, tab = 'profil') {
         banner: d.banner, bio: d.bio } });
       applyThemeFromMe();
       closeModal(); render();
+      companionReact('settings', 'happy', 'tu met le mode romantique ?');
     } catch (ex) { notice(ex.message); }
   };
   $('#settings-logout').onclick = async () => {
