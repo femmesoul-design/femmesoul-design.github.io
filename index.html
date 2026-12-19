@@ -197,6 +197,20 @@
   .tag-row .who { flex: 1; min-width: 0; }
   .tag-row .who b { color: var(--text-strong); display: block; }
   .tag-row .who span { color: var(--text-muted); font-size: 12px; }
+  .tag-pill[data-tag-server] { cursor: pointer; }
+  .tag-pill[data-tag-server]:hover { filter: brightness(1.25); }
+  .server-card-icon { width: 84px; height: 84px; border-radius: 50%; margin-top: -42px;
+    background: var(--accent); color: #fff; font-size: 32px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+    border: 5px solid var(--bg-modal); position: relative; }
+  .server-card-icon img { width: 100%; height: 100%; object-fit: cover; }
+  .server-card-counts { color: var(--text-muted); font-size: 13px; margin-top: 4px; }
+  .server-card-btn { width: 100%; margin-top: 16px; padding: 12px; border-radius: 8px;
+    font-weight: 700; font-size: 15px; }
+  .server-card-btn.join { background: #248046; color: #fff; }
+  .server-card-btn.join:hover { background: #1a6334; }
+  .server-card-btn.go { background: var(--bg-hover); color: var(--text-strong); }
+  .server-card-btn.go:hover { background: var(--bg-active); }
   #composer input { background: var(--bg-composer); border: 0; padding: 13px; }
   #voice-panel { margin: 10px; background: var(--bg-panel); border-radius: 8px; padding: 12px; }
   #voice-panel .status { color: #23a55a; font-weight: 700; font-size: 14px; }
@@ -485,14 +499,16 @@ const bannerStyle = (desc) => {
 const crownHtml = (srv, userId) => (srv && userId === srv.ownerId
   ? `<img class="crown" src="${CROWN}" alt="" title="Créateur du serveur">` : '');
 // Tag de serveur équipé, affiché à côté du pseudo (badge + 5 caractères max).
-const tagPillHtml = (text, badge) => {
+const tagPillHtml = (text, badge, serverId = null) => {
   if (!text) return '';
   const badgeHtml = !badge ? ''
     : badge.startsWith('data:image/') ? `<img src="${badge}" alt="">`
     : `<span>${esc(badge)}</span>`;
-  return `<span class="tag-pill">${badgeHtml}${esc(text)}</span>`;
+  const click = serverId ? ` data-tag-server="${serverId}" title="Voir le serveur"` : '';
+  return `<span class="tag-pill"${click}>${badgeHtml}${esc(text)}</span>`;
 };
-const tagHtml = (user) => (user && user.tag ? tagPillHtml(user.tag.text, user.tag.badge) : '');
+const tagHtml = (user) => (user && user.tag
+  ? tagPillHtml(user.tag.text, user.tag.badge, user.tag.serverId) : '');
 
 /* ---------------- Thèmes ---------------- */
 const THEME_LABELS = [
@@ -651,7 +667,62 @@ function openProfileModal(userId) {
     };
   }
 }
+// Carte du serveur quand on appuie sur un tag, façon capture Discord
+async function openServerTagModal(serverId) {
+  let srv;
+  try {
+    srv = (await api(`/api/servers/${serverId}/preview`)).server;
+  } catch (ex) { alert(ex.message); return; }
+  const since = srv.createdAt
+    ? new Date(srv.createdAt).toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' })
+    : null;
+  openModal(`${modalHead('Serveur')}
+    <div class="body">
+      <div class="profile-pop-banner"${bannerStyle(srv.banner)}></div>
+      <div class="profile-pop-head">
+        <div class="server-card-icon">${srv.icon
+          ? `<img src="${srv.icon}" alt="">`
+          : esc(srv.name.trim().charAt(0).toUpperCase())}</div>
+        <div class="profile-pop-name">${esc(srv.name)}${tagPillHtml(srv.tagText, srv.tagBadge)}</div>
+        <div class="server-card-counts">
+          🟢 ${srv.onlineCount} en ligne · ⚪ ${srv.memberCount} membre${srv.memberCount > 1 ? 's' : ''}${since ? `<br>depuis ${since}` : ''}
+        </div>
+        <button type="button" id="server-card-action"
+          class="server-card-btn ${srv.isMember ? 'go' : 'join'}">
+          ${srv.isMember ? 'Aller au serveur' : 'Rejoindre le serveur'}</button>
+        <p class="notice hidden" id="server-card-notice"></p>
+      </div>
+    </div>`);
+  $('#server-card-action').onclick = async () => {
+    if (srv.isMember) {
+      const mine = state.servers.find((x) => x.id === srv.id);
+      closeModal();
+      if (mine) {
+        const firstText = mine.channels.find((c) => c.type === 'text');
+        view = { kind: 'server', serverId: mine.id, channelId: firstText && firstText.id };
+        mobilePane = 'content';
+        render(); loadMessages();
+      }
+      return;
+    }
+    try {
+      state = await api(`/api/servers/${srv.id}/join`, { method: 'POST', body: {} });
+      render();
+      openServerTagModal(srv.id);
+    } catch (ex) {
+      const el = $('#server-card-notice');
+      el.textContent = ex.message; el.className = 'notice err';
+    }
+  };
+}
 document.addEventListener('click', (e) => {
+  const tagEl = e.target.closest('[data-tag-server]');
+  if (tagEl && state) {
+    e.preventDefault();
+    e.stopPropagation();
+    openServerTagModal(tagEl.dataset.tagServer);
+    return;
+  }
   const el = e.target.closest('[data-profile]');
   if (!el || !state) return;
   e.preventDefault();
@@ -1336,7 +1407,7 @@ function openSettingsModal(draft = null, tab = 'profil') {
             ${srv.icon ? `<img src="${srv.icon}" alt="" style="width:36px;height:36px;border-radius:50%;object-fit:cover">`
               : `<span style="width:36px;height:36px;border-radius:50%;background:var(--bg-hover);display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--text-strong)">${esc(srv.name.trim().charAt(0).toUpperCase())}</span>`}
             <div class="who"><b>${esc(srv.name)}</b><span>${srv.members.length} membre${srv.members.length > 1 ? 's' : ''}</span></div>
-            ${tagPillHtml(srv.tagText, srv.tagBadge)}
+            ${tagPillHtml(srv.tagText, srv.tagBadge, srv.id)}
             <button type="button" class="btn ${me.tagServerId === srv.id ? 'ghost' : 'blue'}"
               data-equip-tag="${srv.id}" ${me.tagServerId === srv.id ? 'disabled' : ''}>
               ${me.tagServerId === srv.id ? 'Équipé ✓' : 'Équiper'}</button>
