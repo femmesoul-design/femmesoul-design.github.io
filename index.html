@@ -169,7 +169,9 @@
   .friend-row .who .tag-pill span, #profile-bar .who .tag-pill span { display: inline; }
   .friend-row .who b { display: flex; align-items: center; min-width: 0; }
   #profile-bar .who b { display: flex; align-items: center; min-width: 0; }
-  #profile-bar .who b .who-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #profile-bar .who b .who-name { flex: 1 1 auto; min-width: 38px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #profile-bar .who .tag-pill { font-size: 10px; margin-left: 4px; padding: 1px 4px; }
   .settings-layout { display: flex; gap: 18px; align-items: flex-start; }
   .settings-nav { display: flex; flex-direction: column; gap: 4px; min-width: 150px; }
   .settings-nav button { text-align: left; padding: 9px 12px; border-radius: 8px;
