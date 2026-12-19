@@ -1510,6 +1510,9 @@ function wireMessageActions(box) {
     b.onclick = () => toggleReaction(byId(b.dataset.reaction), b.dataset.emoji);
   });
 }
+// Partout ailleurs, le clic droit ne fait rien (pas de menu Chrome) :
+// seuls les menus Lust (messages, serveurs, MP, salons) s'ouvrent.
+document.addEventListener('contextmenu', (e) => e.preventDefault());
 $('#messages').addEventListener('contextmenu', (e) => {
   const row = e.target.closest('[data-msg-id]');
   if (!row || !state) return;
@@ -1827,11 +1830,33 @@ function openSettingsModal(draft = null, tab = 'profil') {
     banner: me.banner || null, bio: me.bio || '',
   };
   const usernameLocked = me.nextUsernameChangeAt && me.nextUsernameChangeAt > Date.now();
+  if (tab === 'installation') {
+    openModal(`${modalHead('Paramètres du profil')}
+      <div class="body"><div class="settings-layout">
+        ${settingsNavHtml('installation', [['profil', 'Profil'], ['tags', 'Tags'], ['installation', 'Installation']])}
+        <div class="settings-content">
+          <p style="color:var(--text-muted);font-size:14px;margin-bottom:14px">
+            Installe Lust comme une vraie application, avec son icône cœurs.
+            Ton compte et tes discussions sont les mêmes partout.</p>
+          <div class="tag-row"><div class="who"><b>🤖 Android (APK)</b>
+            <span>Télécharge le fichier, ouvre-le et autorise l'installation si Android le demande.</span></div>
+            <a class="btn blue" href="https://femmesoul-design.github.io/Lust.apk" download>Télécharger l'APK</a></div>
+          <div class="tag-row"><div class="who"><b>🪟 Windows (.EXE)</b>
+            <span>Télécharge le fichier et lance-le. Si Windows affiche un avertissement,
+            clique sur « Informations complémentaires » puis « Exécuter quand même ».</span></div>
+            <a class="btn blue" href="https://femmesoul-design.github.io/Lust.exe" download>Télécharger le .EXE</a></div>
+        </div>
+      </div></div>
+      <footer><button class="btn blue" id="installation-close">Fermer</button></footer>`, true);
+    wireSettingsNav((next) => openSettingsModal(d, next));
+    $('#installation-close').onclick = closeModal;
+    return;
+  }
   if (tab === 'tags') {
     const taggedServers = state.servers.filter((srv) => srv.tagText);
     openModal(`${modalHead('Paramètres du profil')}
       <div class="body"><div class="settings-layout">
-        ${settingsNavHtml('tags', [['profil', 'Profil'], ['tags', 'Tags']])}
+        ${settingsNavHtml('tags', [['profil', 'Profil'], ['tags', 'Tags'], ['installation', 'Installation']])}
         <div class="settings-content">
           <p style="color:var(--text-muted);font-size:14px;margin-bottom:12px">
             Équipe le tag d'un de tes serveurs : il s'affichera à côté de ton pseudo partout.</p>
@@ -1892,7 +1917,7 @@ function openSettingsModal(draft = null, tab = 'profil') {
   }
   openModal(`${modalHead('Paramètres du profil')}
     <div class="body"><div class="settings-layout">
-      ${settingsNavHtml('profil', [['profil', 'Profil'], ['tags', 'Tags']])}
+      ${settingsNavHtml('profil', [['profil', 'Profil'], ['tags', 'Tags'], ['installation', 'Installation']])}
       <div class="settings-content">
       <div class="preview-card">
         <div class="preview-banner" id="settings-banner-preview"${bannerStyle(d.banner)}></div>
