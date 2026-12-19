@@ -211,6 +211,47 @@
   .server-card-btn.join:hover { background: #1a6334; }
   .server-card-btn.go { background: var(--bg-hover); color: var(--text-strong); }
   .server-card-btn.go:hover { background: var(--bg-active); }
+  .msg { position: relative; }
+  .msg:hover { background: var(--bg-hover); }
+  .msg-tools { position: absolute; top: -14px; right: 16px; display: none; gap: 2px;
+    background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 2px; z-index: 5; }
+  .msg:hover .msg-tools { display: flex; }
+  .msg-tools button { padding: 4px 7px; border-radius: 6px; font-size: 15px; }
+  .msg-tools button:hover { background: var(--bg-active); }
+  .msg-reply-quote { color: var(--text-muted); font-size: 13px; margin-bottom: 2px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 560px; }
+  .msg-reply-quote b { color: var(--text); }
+  .msg-forwarded { color: var(--text-muted); font-size: 12px; font-style: italic; margin-bottom: 2px; }
+  .msg-edited { color: var(--text-faint); font-size: 11px; margin-left: 4px; }
+  .msg-reactions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .reaction-pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px;
+    border-radius: 8px; background: var(--bg-hover); border: 1px solid transparent;
+    font-size: 14px; color: var(--text-strong); }
+  .reaction-pill:hover { border-color: var(--text-muted); }
+  .reaction-pill.mine { background: rgba(88,101,242,.25); border-color: var(--accent); }
+  .reaction-pill .count { font-size: 13px; font-weight: 700; }
+  .reaction-add { padding: 3px 9px; border-radius: 8px; background: var(--bg-hover); color: var(--text-muted); }
+  #context-menu { position: fixed; z-index: 200; min-width: 220px; padding: 6px;
+    background: var(--bg-modal); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(0,0,0,.45); }
+  #context-menu button.item { display: flex; width: 100%; align-items: center; gap: 10px;
+    text-align: left; padding: 8px 10px; border-radius: 6px; color: var(--text); font-size: 14px; }
+  #context-menu button.item:hover { background: var(--accent); color: #fff; }
+  #context-menu button.item.danger { color: #f23f43; }
+  #context-menu button.item.danger:hover { background: #f23f43; color: #fff; }
+  #context-menu .menu-sep { height: 1px; background: var(--border); margin: 5px 4px; }
+  #context-menu .quick-reactions { display: flex; gap: 2px; padding: 2px 4px 6px; }
+  #context-menu .quick-reactions button { font-size: 20px; padding: 4px 6px; border-radius: 8px; }
+  #context-menu .quick-reactions button:hover { background: var(--bg-hover); transform: scale(1.15); }
+  #composer-reply { display: flex; align-items: center; gap: 8px; margin-bottom: 8px;
+    padding: 8px 12px; border-radius: 8px; background: var(--bg-panel);
+    color: var(--text-muted); font-size: 13px; }
+  #composer-reply .who { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .msg-edit textarea { width: 100%; min-height: 64px; }
+  .msg-edit .row { display: flex; gap: 8px; margin-top: 6px; }
+  #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 300;
+    background: var(--bg-rail); color: #fff; padding: 10px 18px; border-radius: 10px;
+    font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
   #composer input { background: var(--bg-composer); border: 0; padding: 13px; }
   #voice-panel { margin: 10px; background: var(--bg-panel); border-radius: 8px; padding: 12px; }
   #voice-panel .status { color: #23a55a; font-weight: 700; font-size: 14px; }
@@ -419,6 +460,7 @@
       <div id="chat" class="hidden">
         <div id="messages"></div>
         <div id="composer">
+          <div id="composer-reply" class="hidden"></div>
           <div id="composer-preview" class="hidden"></div>
           <form id="composer-form">
             <button type="button" id="composer-attach" title="Envoyer une image">➕</button>
@@ -1023,23 +1065,43 @@ function messagesUrl() {
   }
   return null;
 }
+let currentMessages = [];
+let editingMessageId = null;
 async function loadMessages() {
   const url = messagesUrl();
-  if (!url) return;
+  if (!url || editingMessageId || document.getElementById('context-menu')) return;
   try {
     const data = await api(url);
     data.messages.forEach((m) => { if (m.author) messageAuthors[m.author.id] = m.author; });
     const box = $('#messages');
     const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
     const srv = currentServer();
+    currentMessages = data.messages;
     box.innerHTML = data.messages.map((m) => `
-      <div class="msg">${avatarHtml(m.author)}
-        <div class="body"><b ${m.author ? `data-profile="${m.author.id}"` : ''}>${esc(m.author ? m.author.displayName : 'Inconnu')}${m.author ? crownHtml(srv, m.author.id) : ''}${tagHtml(m.author)}</b>
+      <div class="msg" data-msg-id="${m.id}">${avatarHtml(m.author)}
+        <div class="msg-tools">
+          <button type="button" data-msg-react="${m.id}" title="Ajouter une réaction">☺</button>
+          <button type="button" data-msg-reply="${m.id}" title="Répondre">↩️</button>
+          <button type="button" data-msg-menu="${m.id}" title="Plus d'options">⋯</button>
+        </div>
+        <div class="body">
+          ${m.reply ? `<div class="msg-reply-quote">↪ ${m.reply.deleted
+            ? '<i>Message supprimé</i>'
+            : `<b>@${esc(m.reply.authorName)}</b> ${esc(m.reply.text || (m.reply.hasImage ? '🖼️ Image' : ''))}`}</div>` : ''}
+          <b ${m.author ? `data-profile="${m.author.id}"` : ''}>${esc(m.author ? m.author.displayName : 'Inconnu')}${m.author ? crownHtml(srv, m.author.id) : ''}${tagHtml(m.author)}</b>
           <time>${new Date(m.createdAt).toLocaleString('fr-FR')}</time>
-          ${m.text ? `<p>${esc(m.text)}</p>` : ''}
+          ${m.forwarded ? '<div class="msg-forwarded">↪ Transféré</div>' : ''}
+          ${m.text ? `<p class="msg-text">${esc(m.text)}${m.editedAt ? '<span class="msg-edited">(modifié)</span>' : ''}</p>` : ''}
           ${m.image ? `<img class="msg-image" src="${m.image}" alt="Image envoyée" title="Cliquer pour agrandir / copier">` : ''}
+          ${(m.reactions && m.reactions.length) ? `<div class="msg-reactions">
+            ${m.reactions.map((r) => `<button type="button" class="reaction-pill ${r.mine ? 'mine' : ''}"
+              data-reaction="${m.id}" data-emoji="${esc(r.emoji)}" title="Réagir ${esc(r.emoji)}">
+              <span>${esc(r.emoji)}</span><span class="count">${r.count}</span></button>`).join('')}
+            <button type="button" class="reaction-add" data-msg-react="${m.id}" title="Ajouter une réaction">☺+</button>
+          </div>` : ''}
         </div></div>`).join('')
       || '<p class="empty">Aucun message ici. À toi de commencer !</p>';
+    wireMessageActions(box);
     box.querySelectorAll('.msg-image').forEach((img) => {
       img.onclick = () => openImageModal(img.src);
     });
@@ -1119,9 +1181,12 @@ $('#composer-form').addEventListener('submit', async (e) => {
   const url = messagesUrl();
   if ((!text && !pendingImage) || !url) return;
   const image = pendingImage;
+  const replyToId = replyingTo ? replyingTo.id : null;
   input.value = ''; pendingImage = null; showPendingImage();
   try {
-    await api(url, { method: 'POST', body: image ? { text, image } : { text } });
+    await api(url, { method: 'POST', body: {
+      text, ...(image ? { image } : {}), ...(replyToId ? { replyToId } : {}) } });
+    setReplyingTo(null);
     loadMessages();
   } catch (ex) {
     alert(ex.message); input.value = text; pendingImage = image; showPendingImage();
@@ -1169,6 +1234,196 @@ $('#search').addEventListener('input', (e) => {
   const friend = state && state.friends.find((f) =>
     f.displayName.toLowerCase().includes(q) || f.username.toLowerCase().includes(q));
   if (friend) openDm(friend.id);
+});
+
+/* ---------------- Actions sur un message (clic droit) ---------------- */
+const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '👍', '🔥', '💗'];
+let replyingTo = null;
+function toast(msg) {
+  document.getElementById('toast')?.remove();
+  const el = document.createElement('div');
+  el.id = 'toast'; el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 2200);
+}
+function setReplyingTo(msg) {
+  replyingTo = msg;
+  const box = $('#composer-reply');
+  if (!msg) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  box.classList.remove('hidden');
+  box.innerHTML = `<span class="who">↩️ Répondre à <b>@${esc(msg.author ? msg.author.displayName : '')}</b>
+      ${esc(msg.text ? msg.text.slice(0, 80) : '🖼️ Image')}</span>
+    <button type="button" id="composer-reply-cancel" title="Annuler la réponse">✖</button>`;
+  $('#composer-reply-cancel').onclick = () => setReplyingTo(null);
+  $('#composer-input').focus();
+}
+function closeContextMenu() { document.getElementById('context-menu')?.remove(); }
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#context-menu')) closeContextMenu();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeContextMenu(); });
+
+async function toggleReaction(msg, emoji) {
+  closeContextMenu();
+  try {
+    await api(`/api/messages/${msg.id}/reactions`, { method: 'POST', body: { emoji } });
+    loadMessages();
+  } catch (ex) { alert(ex.message); }
+}
+function openForwardModal(msg) {
+  closeContextMenu();
+  const dests = [
+    ...state.friends.map((f) => ({
+      label: `💬 ${f.displayName}`, sub: f.username, body: { toUserId: f.id } })),
+    ...state.servers.flatMap((srv) => srv.channels
+      .filter((c) => c.type === 'text')
+      .map((c) => ({
+        label: `# ${c.name}`, sub: srv.name,
+        body: { serverId: srv.id, channelId: c.id } }))),
+  ];
+  openModal(`${modalHead('Transférer le message')}
+    <div class="body">
+      <div class="preview-card"><div class="preview-body">
+        <div class="msg-forwarded">↪ Transféré</div>
+        ${msg.text ? `<p>${esc(msg.text)}</p>` : ''}
+        ${msg.image ? `<img class="msg-image" src="${msg.image}" alt="">` : ''}
+      </div></div>
+      <label>Transférer vers…</label>
+      <div id="forward-dests">
+        ${dests.map((d, i) => `<div class="tag-row"><div class="who"><b>${esc(d.label)}</b>
+          <span>${esc(d.sub)}</span></div>
+          <button type="button" class="btn blue" data-forward-dest="${i}">Transférer</button></div>`).join('')
+          || '<p class="empty">Aucune destination : ajoute un ami ou rejoins un serveur.</p>'}
+      </div>
+      <p class="notice hidden" id="forward-notice"></p>
+    </div>
+    <footer><button class="btn ghost" id="forward-cancel">Annuler</button></footer>`, true);
+  $('#forward-cancel').onclick = closeModal;
+  document.querySelectorAll('[data-forward-dest]').forEach((b) => {
+    b.onclick = async () => {
+      try {
+        await api(`/api/messages/${msg.id}/forward`,
+          { method: 'POST', body: dests[Number(b.dataset.forwardDest)].body });
+        closeModal();
+        toast('Message transféré ✓');
+        loadMessages();
+      } catch (ex) {
+        const el = $('#forward-notice');
+        el.textContent = ex.message; el.className = 'notice err';
+      }
+    };
+  });
+}
+function startEditMessage(msg) {
+  closeContextMenu();
+  const row = document.querySelector(`[data-msg-id="${msg.id}"] .body`);
+  if (!row) return;
+  editingMessageId = msg.id;
+  const textEl = row.querySelector('.msg-text');
+  const editor = document.createElement('div');
+  editor.className = 'msg-edit';
+  editor.innerHTML = `<textarea id="msg-edit-input">${esc(msg.text)}</textarea>
+    <div class="row">
+      <button type="button" class="btn blue" id="msg-edit-save">Enregistrer</button>
+      <button type="button" class="btn ghost" id="msg-edit-cancel">Annuler</button>
+    </div>`;
+  if (textEl) textEl.replaceWith(editor); else row.appendChild(editor);
+  const input = $('#msg-edit-input');
+  input.focus(); input.setSelectionRange(input.value.length, input.value.length);
+  const done = () => { editingMessageId = null; loadMessages(); };
+  $('#msg-edit-cancel').onclick = done;
+  $('#msg-edit-save').onclick = async () => {
+    try {
+      await api(`/api/messages/${msg.id}`, { method: 'PATCH', body: { text: input.value } });
+      done();
+    } catch (ex) { alert(ex.message); }
+  };
+  input.onkeydown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#msg-edit-save').click(); }
+    if (e.key === 'Escape') done();
+  };
+}
+function openMessageMenu(msg, x, y) {
+  closeContextMenu();
+  const srv = currentServer();
+  const isMine = msg.author && msg.author.id === state.me.id;
+  const isAdmin = srv && srv.ownerId === state.me.id;
+  const menu = document.createElement('div');
+  menu.id = 'context-menu';
+  menu.innerHTML = `
+    <div class="quick-reactions">${QUICK_REACTIONS.map((emoji) =>
+      `<button type="button" data-quick-reaction="${emoji}" title="Réagir ${emoji}">${emoji}</button>`).join('')}</div>
+    <button type="button" class="item" data-action="reply">↩️ Répondre</button>
+    <button type="button" class="item" data-action="forward">↪ Transférer</button>
+    <button type="button" class="item" data-action="copy">📋 Copier le message</button>
+    ${isMine ? '<button type="button" class="item" data-action="edit">✏️ Modifier</button>' : ''}
+    ${(isMine || isAdmin) ? `<div class="menu-sep"></div>
+      <button type="button" class="item danger" data-action="delete">🗑️ Supprimer${!isMine && isAdmin ? ' (admin)' : ''}</button>` : ''}`;
+  document.body.appendChild(menu);
+  const rect = menu.getBoundingClientRect();
+  menu.style.left = Math.min(x, window.innerWidth - rect.width - 8) + 'px';
+  menu.style.top = Math.min(y, window.innerHeight - rect.height - 8) + 'px';
+  menu.querySelectorAll('[data-quick-reaction]').forEach((b) => {
+    b.onclick = () => toggleReaction(msg, b.dataset.quickReaction);
+  });
+  menu.querySelectorAll('[data-action]').forEach((b) => {
+    b.onclick = async () => {
+      const action = b.dataset.action;
+      if (action === 'reply') { closeContextMenu(); setReplyingTo(msg); }
+      else if (action === 'forward') openForwardModal(msg);
+      else if (action === 'edit') startEditMessage(msg);
+      else if (action === 'copy') {
+        closeContextMenu();
+        try {
+          await navigator.clipboard.writeText(msg.text || '');
+          toast('Message copié ✓');
+        } catch { toast('Copie impossible dans ce navigateur.'); }
+      } else if (action === 'delete') {
+        if (b.dataset.armed) {
+          closeContextMenu();
+          try {
+            await api(`/api/messages/${msg.id}`, { method: 'DELETE', body: {} });
+            toast('Message supprimé');
+            loadMessages();
+          } catch (ex) { alert(ex.message); }
+        } else {
+          b.dataset.armed = '1';
+          b.textContent = '🗑️ Confirmer la suppression ?';
+        }
+      }
+    };
+  });
+}
+function wireMessageActions(box) {
+  const byId = (id) => currentMessages.find((m) => m.id === id);
+  box.querySelectorAll('[data-msg-menu]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const r = b.getBoundingClientRect();
+      openMessageMenu(byId(b.dataset.msgMenu), r.left - 180, r.bottom + 4);
+    };
+  });
+  box.querySelectorAll('[data-msg-reply]').forEach((b) => {
+    b.onclick = () => setReplyingTo(byId(b.dataset.msgReply));
+  });
+  box.querySelectorAll('[data-msg-react]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const r = b.getBoundingClientRect();
+      openMessageMenu(byId(b.dataset.msgReact), r.left - 180, r.bottom + 4);
+    };
+  });
+  box.querySelectorAll('[data-reaction]').forEach((b) => {
+    b.onclick = () => toggleReaction(byId(b.dataset.reaction), b.dataset.emoji);
+  });
+}
+$('#messages').addEventListener('contextmenu', (e) => {
+  const row = e.target.closest('[data-msg-id]');
+  if (!row || !state) return;
+  const msg = currentMessages.find((m) => m.id === row.dataset.msgId);
+  if (!msg) return;
+  e.preventDefault();
+  openMessageMenu(msg, e.clientX, e.clientY);
 });
 
 /* ---------------- Présence vocale ---------------- */
