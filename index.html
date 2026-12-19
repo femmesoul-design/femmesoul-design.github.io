@@ -1,0 +1,981 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amis et Serveurs</title>
+<style>
+  * { box-sizing: border-box; margin: 0; font-family: "Segoe UI", system-ui, sans-serif; }
+  body { background: #1e1f22; color: #dbdee1; height: 100vh; overflow: hidden; }
+  button { cursor: pointer; border: 0; background: none; color: inherit; font-size: 14px; }
+  input { background: #1e1f22; border: 1px solid #111; color: #fff; border-radius: 4px; padding: 10px; width: 100%; }
+  input:focus { outline: 1px solid #5865f2; }
+  .hidden { display: none !important; }
+
+  /* --- Écran de connexion / inscription --- */
+  #auth { height: 100vh; display: flex; align-items: center; justify-content: center;
+          background: radial-gradient(circle at 30% 20%, #5865f2 0, #313338 55%, #1e1f22 100%); padding: 16px; }
+  .auth-card { background: #313338; border-radius: 8px; padding: 32px; width: 100%; max-width: 420px;
+               box-shadow: 0 8px 32px rgba(0,0,0,.5); }
+  .auth-card h1 { font-size: 24px; text-align: center; color: #fff; }
+  .auth-card p.sub { text-align: center; color: #b5bac1; margin: 8px 0 20px; font-size: 14px; }
+  .auth-card label { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase;
+                     color: #b5bac1; margin: 14px 0 6px; }
+  .btn-primary { background: #5865f2; color: #fff; width: 100%; padding: 11px; border-radius: 4px;
+                 font-weight: 600; margin-top: 20px; }
+  .btn-primary:hover { background: #4752c4; }
+  .auth-switch { margin-top: 14px; font-size: 14px; color: #b5bac1; }
+  .auth-switch button { color: #00a8fc; }
+  .auth-switch button:hover { text-decoration: underline; }
+  .error { background: #f23f43; color: #fff; border-radius: 4px; padding: 10px; font-size: 14px; margin-top: 14px; }
+
+  /* --- Mise en page principale, façon première capture --- */
+  #app { display: flex; height: 100vh; }
+  #rail { width: 72px; background: #1e1f22; display: flex; flex-direction: column; align-items: center;
+          padding: 12px 0; gap: 8px; overflow-y: auto; flex: none; }
+  .rail-btn { width: 48px; height: 48px; border-radius: 50%; background: #313338; color: #dbdee1;
+              font-size: 18px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+              transition: border-radius .15s, background .15s; flex: none; }
+  .rail-btn:hover, .rail-btn.active { border-radius: 16px; background: #5865f2; color: #fff; }
+  .rail-btn.add { color: #23a55a; font-size: 26px; font-weight: 400; }
+  .rail-btn.add:hover { background: #23a55a; color: #fff; }
+  .rail-sep { width: 32px; height: 2px; background: #35363c; border-radius: 1px; flex: none; }
+
+  #sidebar { width: 240px; background: #2b2d31; display: flex; flex-direction: column; flex: none; }
+  #sidebar .search { padding: 10px; box-shadow: 0 1px 0 rgba(0,0,0,.3); }
+  #sidebar .search input { padding: 6px 8px; font-size: 13px; }
+  #sidebar nav { padding: 8px; flex: 1; overflow-y: auto; }
+  .nav-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+              padding: 8px; border-radius: 4px; color: #949ba4; font-weight: 600; }
+  .nav-item:hover, .nav-item.active { background: #35373c; color: #fff; }
+  .section-title { display: flex; justify-content: space-between; align-items: center;
+                   font-size: 12px; font-weight: 700; text-transform: uppercase; color: #949ba4;
+                   padding: 16px 8px 4px; }
+  .section-title button { color: #949ba4; font-size: 18px; line-height: 1; }
+  .section-title button:hover { color: #fff; }
+  .channel { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left;
+             padding: 6px 8px; border-radius: 4px; color: #949ba4; font-weight: 600; }
+  .channel:hover, .channel.active { background: #35373c; color: #fff; }
+  .channel .hash { font-size: 18px; color: #80848e; }
+  .voice-member { display: flex; align-items: center; gap: 8px; padding: 3px 8px 3px 28px;
+                  font-size: 14px; color: #b5bac1; }
+  #profile-bar { background: #232428; padding: 8px; display: flex; align-items: center; gap: 8px; }
+  #profile-bar .who { flex: 1; min-width: 0; }
+  #profile-bar .who b { display: block; color: #fff; font-size: 14px; white-space: nowrap;
+                        overflow: hidden; text-overflow: ellipsis; }
+  #profile-bar .who span { font-size: 12px; color: #b5bac1; }
+  .icon-btn { width: 32px; height: 32px; border-radius: 4px; font-size: 17px; color: #b5bac1; flex: none; }
+  .icon-btn:hover { background: #3d3e45; color: #fff; }
+  .icon-btn.off { color: #f23f43; }
+
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: #5865f2; color: #fff; flex: none;
+            display: flex; align-items: center; justify-content: center; font-weight: 700; overflow: hidden; position: relative; }
+  .avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .avatar.small { width: 32px; height: 32px; font-size: 13px; }
+  .dot { position: absolute; right: -1px; bottom: -1px; width: 13px; height: 13px; border-radius: 50%;
+         border: 3px solid #2b2d31; background: #80848e; }
+  .dot.on { background: #23a55a; }
+
+  #main { flex: 1; background: #313338; display: flex; flex-direction: column; min-width: 0; }
+  #topbar { height: 48px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 14px;
+            box-shadow: 0 1px 0 rgba(0,0,0,.3); flex-wrap: wrap; }
+  #topbar .title { font-weight: 700; color: #fff; display: flex; gap: 8px; align-items: center; }
+  .tab { padding: 3px 9px; border-radius: 4px; color: #b5bac1; font-weight: 600; }
+  .tab:hover { background: #35373c; color: #fff; }
+  .tab.active { background: #43444b; color: #fff; }
+  .tab.add { background: #248046; color: #fff; }
+  .tab.add.active { background: transparent; color: #2dc770; }
+  #content { flex: 1; display: flex; min-height: 0; }
+  #center { flex: 1; overflow-y: auto; padding: 18px; min-width: 0; }
+  #right { width: 360px; flex: none; border-left: 1px solid #3f4147; padding: 18px; overflow-y: auto; }
+  #right h2 { font-size: 20px; color: #fff; margin-bottom: 14px; }
+  .friend-row { display: flex; align-items: center; gap: 12px; padding: 10px 8px; border-top: 1px solid #3f4147;
+                border-radius: 6px; width: 100%; text-align: left; }
+  .friend-row:hover { background: #393b41; }
+  .friend-row .who { flex: 1; min-width: 0; }
+  .friend-row .who b { color: #fff; }
+  .friend-row .who span { display: block; font-size: 13px; color: #b5bac1; }
+  .row-actions { display: flex; gap: 8px; }
+  .round-btn { width: 36px; height: 36px; border-radius: 50%; background: #2b2d31; font-size: 16px; color: #b5bac1; }
+  .round-btn:hover { color: #fff; }
+  .round-btn.accept:hover { color: #23a55a; }
+  .round-btn.decline:hover { color: #f23f43; }
+  .empty { color: #949ba4; padding: 24px 4px; }
+  .add-friend input { background: #1e1f22; }
+  .add-friend .row { display: flex; gap: 10px; margin-top: 12px; }
+  .add-friend .row button { background: #5865f2; color: #fff; padding: 0 18px; border-radius: 4px; font-weight: 600; flex: none; }
+  .notice { margin-top: 12px; font-size: 14px; }
+  .notice.ok { color: #2dc770; } .notice.err { color: #f23f43; }
+
+  #chat { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  #messages { flex: 1; overflow-y: auto; padding: 18px; }
+  .msg { display: flex; gap: 14px; padding: 6px 0; }
+  .msg .body b { color: #fff; margin-right: 8px; }
+  .msg .body time { font-size: 12px; color: #949ba4; }
+  .msg .body p { white-space: pre-wrap; word-break: break-word; }
+  #composer { padding: 0 16px 22px; }
+  #composer input { background: #383a40; border: 0; padding: 13px; }
+  #voice-panel { margin: 10px; background: #232428; border-radius: 8px; padding: 12px; }
+  #voice-panel .status { color: #23a55a; font-weight: 700; font-size: 14px; }
+  #voice-panel .where { font-size: 12px; color: #b5bac1; margin: 2px 0 10px; }
+  #voice-panel .controls { display: flex; gap: 8px; }
+  #voice-panel .controls button { flex: 1; background: #2b2d31; border-radius: 4px; padding: 8px; font-size: 16px; }
+  #voice-panel .controls button.hangup { background: #da373c; color: #fff; }
+
+  /* --- Fenêtres modales --- */
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: flex;
+                    align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+  .modal { background: #313338; border-radius: 8px; width: 100%; max-width: 440px; max-height: 92vh; overflow-y: auto; }
+  .modal header { display: flex; justify-content: space-between; align-items: center; padding: 16px 16px 0; }
+  .modal header h2 { font-size: 18px; color: #fff; }
+  .modal .body { padding: 16px; }
+  .modal label { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase;
+                 color: #b5bac1; margin: 12px 0 6px; }
+  .modal footer { background: #2b2d31; padding: 14px 16px; display: flex; justify-content: flex-end;
+                  gap: 10px; border-radius: 0 0 8px 8px; align-items: center; }
+  .btn { padding: 10px 18px; border-radius: 4px; font-weight: 600; }
+  .btn.blue { background: #5865f2; color: #fff; }
+  .btn.blue:hover { background: #4752c4; }
+  .btn.ghost { color: #dbdee1; }
+  .btn.ghost:hover { text-decoration: underline; }
+  .btn.danger { background: #da373c; color: #fff; }
+  .invite-code { display: flex; gap: 10px; margin-top: 8px; }
+  .invite-code code { flex: 1; background: #1e1f22; border-radius: 4px; padding: 10px; font-size: 16px; color: #fff; }
+
+  /* Recadrage de la photo de profil, façon troisième capture */
+  #crop-stage { position: relative; height: 320px; background: #232428; border-radius: 6px;
+                overflow: hidden; touch-action: none; cursor: grab; }
+  #crop-stage:active { cursor: grabbing; }
+  #crop-img { position: absolute; user-select: none; -webkit-user-drag: none; }
+  #crop-circle { position: absolute; left: 50%; top: 50%; width: 260px; height: 260px;
+                 transform: translate(-50%,-50%); border-radius: 50%; border: 3px solid #fff;
+                 box-shadow: 0 0 0 9999px rgba(0,0,0,.55); pointer-events: none; }
+  .crop-zoom { display: flex; align-items: center; gap: 12px; margin-top: 16px; color: #b5bac1; }
+  .crop-zoom input[type=range] { flex: 1; accent-color: #5865f2; padding: 0; border: 0; background: none; }
+  .profile-preview { display: flex; align-items: center; gap: 14px; }
+  .profile-preview .avatar { width: 72px; height: 72px; font-size: 26px; }
+
+  @media (max-width: 900px) { #right { display: none; } }
+  @media (max-width: 640px) {
+    #sidebar { width: 190px; }
+    #topbar { height: auto; padding: 10px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Connexion / création de compte -->
+<section id="auth">
+  <form class="auth-card" id="auth-form">
+    <h1 id="auth-title">Créer un compte</h1>
+    <p class="sub" id="auth-sub">Version GitHub Pages : les comptes sont stockés dans ce navigateur.</p>
+    <div id="register-fields">
+      <label for="f-email">Adresse e-mail</label>
+      <input id="f-email" type="email" autocomplete="email">
+      <label for="f-display">Nom d'affichage</label>
+      <input id="f-display" autocomplete="name">
+      <label for="f-username">Nom d'utilisateur</label>
+      <input id="f-username" autocomplete="username">
+    </div>
+    <div id="login-fields" class="hidden">
+      <label for="f-login">E-mail ou nom d'utilisateur</label>
+      <input id="f-login" autocomplete="username">
+    </div>
+    <label for="f-password">Mot de passe</label>
+    <input id="f-password" type="password" autocomplete="current-password">
+    <div class="error hidden" id="auth-error"></div>
+    <button class="btn-primary" id="auth-submit" type="submit">S'inscrire</button>
+    <p class="auth-switch" id="auth-switch"></p>
+  </form>
+</section>
+
+<!-- Application -->
+<section id="app" class="hidden">
+  <div id="rail"></div>
+
+  <aside id="sidebar">
+    <div class="search"><input id="search" placeholder="Recherche ou lance une conversation"></div>
+    <nav id="sidebar-nav"></nav>
+    <div id="voice-panel" class="hidden"></div>
+    <div id="profile-bar"></div>
+  </aside>
+
+  <main id="main">
+    <div id="topbar"></div>
+    <div id="content">
+      <div id="center"></div>
+      <div id="chat" class="hidden">
+        <div id="messages"></div>
+        <form id="composer"><input id="composer-input" autocomplete="off"></form>
+      </div>
+      <aside id="right"></aside>
+    </div>
+  </main>
+</section>
+
+<div id="modal-root"></div>
+
+<script>
+'use strict';
+const $ = (sel) => document.querySelector(sel);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+let state = null;              // état renvoyé par le serveur
+let view = { kind: 'friends', tab: 'online' }; // friends | dm | server
+let muted = false, deafened = false, voiceWhere = null;
+
+/* Version GitHub Pages : pas de serveur, les comptes, amis, serveurs et
+   messages sont stockés dans le navigateur (localStorage). Plusieurs
+   comptes peuvent exister dans le même navigateur et s'ajouter entre
+   eux, mais ils ne sont pas partagés entre appareils. */
+const DB_KEY = 'amis-serveurs-db-v1';
+const SESSION_KEY = 'amis-serveurs-session';
+function loadDb() {
+  try {
+    return { users: [], friendships: [], servers: [], messages: [], voice: [],
+             ...JSON.parse(localStorage.getItem(DB_KEY) || '{}') };
+  } catch { return { users: [], friendships: [], servers: [], messages: [], voice: [] }; }
+}
+function saveDb(db) { localStorage.setItem(DB_KEY, JSON.stringify(db)); }
+const newId = () => (crypto.randomUUID ? crypto.randomUUID()
+  : 'id-' + Date.now() + '-' + Math.random().toString(16).slice(2));
+async function hashPw(password) {
+  if (crypto.subtle) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('amis:' + password));
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  let h = 0; for (const c of password) h = ((h << 5) - h + c.charCodeAt(0)) | 0;
+  return 'h' + h;
+}
+function pubUser(db, u) {
+  if (!u) return null;
+  return { id: u.id, username: u.username, displayName: u.displayName,
+           avatar: u.avatar || null, online: Date.now() - (u.lastSeen || 0) < 60000 };
+}
+function localState(db, user) {
+  const byId = (id) => db.users.find((u) => u.id === id);
+  const mine = db.friendships.filter((f) => f.requesterId === user.id || f.addresseeId === user.id);
+  db.voice = db.voice.filter((v) => Date.now() - v.lastSeen < 30000);
+  return {
+    me: { ...pubUser(db, user), email: user.email },
+    friends: mine.filter((f) => f.status === 'accepted')
+      .map((f) => pubUser(db, byId(f.requesterId === user.id ? f.addresseeId : f.requesterId))).filter(Boolean),
+    pendingIncoming: mine.filter((f) => f.status === 'pending' && f.addresseeId === user.id)
+      .map((f) => ({ id: f.id, from: pubUser(db, byId(f.requesterId)) })),
+    pendingOutgoing: mine.filter((f) => f.status === 'pending' && f.requesterId === user.id)
+      .map((f) => ({ id: f.id, to: pubUser(db, byId(f.addresseeId)) })),
+    servers: db.servers.filter((s) => s.memberIds.includes(user.id)).map((s) => ({
+      id: s.id, name: s.name, ownerId: s.ownerId, inviteCode: s.inviteCode, channels: s.channels,
+      members: s.memberIds.map((mid) => pubUser(db, byId(mid))).filter(Boolean),
+      voice: db.voice.filter((v) => v.serverId === s.id)
+        .map((v) => ({ channelId: v.channelId, user: pubUser(db, byId(v.userId)),
+                       muted: !!v.muted, deafened: !!v.deafened })),
+    })),
+  };
+}
+
+async function api(path, options = {}) {
+  const method = options.method || 'GET';
+  const body = options.body || {};
+  const db = loadDb();
+  const byId = (id) => db.users.find((u) => u.id === id);
+  const fail = (msg) => { throw new Error(msg); };
+  const done = (data) => { saveDb(db); return data; };
+
+  if (path === '/api/register' && method === 'POST') {
+    const email = String(body.email || '').trim().toLowerCase();
+    const displayName = String(body.displayName || '').trim();
+    const username = String(body.username || '').trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail('Adresse e-mail invalide.');
+    if (!displayName) fail("Le nom d'affichage est requis.");
+    if (!/^[a-zA-Z0-9_.-]{2,32}$/.test(username)) fail("Nom d'utilisateur : 2 à 32 caractères (lettres, chiffres, _ . -).");
+    if (String(body.password || '').length < 8) fail('Mot de passe : 8 caractères minimum.');
+    if (db.users.some((u) => u.username.toLowerCase() === username.toLowerCase())) fail("Ce nom d'utilisateur est déjà pris.");
+    if (db.users.some((u) => u.email === email)) fail('Cette adresse e-mail a déjà un compte.');
+    const user = { id: newId(), email, displayName, username,
+                   passwordHash: await hashPw(String(body.password)), avatar: null, lastSeen: Date.now() };
+    db.users.push(user);
+    localStorage.setItem(SESSION_KEY, user.id);
+    return done(localState(db, user));
+  }
+  if (path === '/api/login' && method === 'POST') {
+    const login = String(body.login || '').trim().toLowerCase();
+    const user = db.users.find((u) => u.email === login || u.username.toLowerCase() === login);
+    if (!user || user.passwordHash !== await hashPw(String(body.password || ''))) {
+      fail('Identifiant ou mot de passe incorrect.');
+    }
+    user.lastSeen = Date.now();
+    localStorage.setItem(SESSION_KEY, user.id);
+    return done(localState(db, user));
+  }
+
+  const user = byId(localStorage.getItem(SESSION_KEY));
+  if (!user) fail('Connecte-toi pour continuer.');
+  user.lastSeen = Date.now();
+
+  if (path === '/api/logout') { localStorage.removeItem(SESSION_KEY); return done({ ok: true }); }
+  if (path === '/api/state') return done(localState(db, user));
+  if (path === '/api/profile' && method === 'PUT') {
+    if (body.displayName !== undefined) {
+      if (!String(body.displayName).trim()) fail("Le nom d'affichage ne peut pas être vide.");
+      user.displayName = String(body.displayName).trim().slice(0, 64);
+    }
+    if (body.avatar !== undefined) user.avatar = body.avatar;
+    return done(localState(db, user));
+  }
+  if (path === '/api/friends/request' && method === 'POST') {
+    const target = db.users.find((u) =>
+      u.username.toLowerCase() === String(body.username || '').trim().toLowerCase());
+    if (!target) fail("Aucun compte avec ce nom d'utilisateur dans ce navigateur. Ton ami doit d'abord créer son compte ici, sur ce même navigateur.");
+    if (target.id === user.id) fail('Tu ne peux pas t’ajouter toi-même.');
+    const existing = db.friendships.find((f) =>
+      (f.requesterId === user.id && f.addresseeId === target.id) ||
+      (f.requesterId === target.id && f.addresseeId === user.id));
+    if (existing && existing.status === 'accepted') fail('Vous êtes déjà amis.');
+    if (existing && existing.status === 'pending') {
+      if (existing.addresseeId === user.id) { existing.status = 'accepted'; return done(localState(db, user)); }
+      fail('Demande déjà envoyée, en attente de réponse.');
+    }
+    db.friendships.push({ id: newId(), requesterId: user.id, addresseeId: target.id, status: 'pending' });
+    return done(localState(db, user));
+  }
+  let m = path.match(/^\/api\/friends\/([^/]+)\/(accept|decline|remove)$/);
+  if (m && method === 'POST') {
+    const f = db.friendships.find((x) => x.id === m[1] && (x.requesterId === user.id || x.addresseeId === user.id));
+    if (!f) fail('Demande introuvable.');
+    if (m[2] === 'accept') {
+      if (f.addresseeId !== user.id || f.status !== 'pending') fail('Action impossible.');
+      f.status = 'accepted';
+    } else {
+      db.friendships = db.friendships.filter((x) => x.id !== m[1]);
+    }
+    return done(localState(db, user));
+  }
+  m = path.match(/^\/api\/dm\/([^/]+)$/);
+  if (m) {
+    const other = byId(decodeURIComponent(m[1]));
+    if (!other) fail('Utilisateur introuvable.');
+    const friends = db.friendships.some((f) => f.status === 'accepted' &&
+      ((f.requesterId === user.id && f.addresseeId === other.id) ||
+       (f.requesterId === other.id && f.addresseeId === user.id)));
+    if (!friends) fail('Vous devez être amis pour discuter.');
+    const key = [user.id, other.id].sort().join(':');
+    if (method === 'GET') {
+      return done({ messages: db.messages.filter((x) => x.dmKey === key).slice(-200)
+        .map((x) => ({ id: x.id, text: x.text, createdAt: x.createdAt, author: pubUser(db, byId(x.authorId)) })) });
+    }
+    const text = String(body.text || '').trim();
+    if (!text) fail('Message vide.');
+    const msg = { id: newId(), dmKey: key, authorId: user.id, text: text.slice(0, 2000), createdAt: Date.now() };
+    db.messages.push(msg);
+    return done({ message: { ...msg, author: pubUser(db, user) } });
+  }
+  if (path === '/api/servers' && method === 'POST') {
+    const name = String(body.name || '').trim();
+    if (!name) fail('Donne un nom à ton serveur.');
+    const srv = { id: newId(), name: name.slice(0, 64), ownerId: user.id,
+      inviteCode: Math.random().toString(16).slice(2, 10), memberIds: [user.id],
+      channels: [{ id: newId(), name: 'general', type: 'text' },
+                 { id: newId(), name: 'Général', type: 'voice' }] };
+    db.servers.push(srv);
+    return done({ ...localState(db, user), createdServerId: srv.id });
+  }
+  if (path === '/api/servers/join' && method === 'POST') {
+    const srv = db.servers.find((s) => s.inviteCode === String(body.code || '').trim().toLowerCase());
+    if (!srv) fail("Code d'invitation introuvable dans ce navigateur.");
+    if (!srv.memberIds.includes(user.id)) srv.memberIds.push(user.id);
+    return done({ ...localState(db, user), joinedServerId: srv.id });
+  }
+  m = path.match(/^\/api\/servers\/([^/]+)\/channels$/);
+  if (m && method === 'POST') {
+    const srv = db.servers.find((s) => s.id === m[1] && s.memberIds.includes(user.id));
+    if (!srv) fail('Serveur introuvable.');
+    const name = String(body.name || '').trim();
+    if (!name) fail('Donne un nom au salon.');
+    srv.channels.push({ id: newId(), name: name.slice(0, 64), type: body.type === 'voice' ? 'voice' : 'text' });
+    return done(localState(db, user));
+  }
+  m = path.match(/^\/api\/servers\/([^/]+)\/channels\/([^/]+)\/messages$/);
+  if (m) {
+    const srv = db.servers.find((s) => s.id === m[1] && s.memberIds.includes(user.id));
+    const channel = srv && srv.channels.find((c) => c.id === m[2] && c.type === 'text');
+    if (!channel) fail('Salon introuvable.');
+    if (method === 'GET') {
+      return done({ messages: db.messages.filter((x) => x.channelId === channel.id).slice(-200)
+        .map((x) => ({ id: x.id, text: x.text, createdAt: x.createdAt, author: pubUser(db, byId(x.authorId)) })) });
+    }
+    const text = String(body.text || '').trim();
+    if (!text) fail('Message vide.');
+    const msg = { id: newId(), serverId: srv.id, channelId: channel.id, authorId: user.id,
+                  text: text.slice(0, 2000), createdAt: Date.now() };
+    db.messages.push(msg);
+    return done({ message: { ...msg, author: pubUser(db, user) } });
+  }
+  if (path === '/api/voice/join' && method === 'POST') {
+    const srv = db.servers.find((s) => s.id === body.serverId && s.memberIds.includes(user.id));
+    const channel = srv && srv.channels.find((c) => c.id === body.channelId && c.type === 'voice');
+    if (!channel) fail('Salon vocal introuvable.');
+    db.voice = db.voice.filter((v) => v.userId !== user.id);
+    db.voice.push({ serverId: srv.id, channelId: channel.id, userId: user.id,
+                    muted: !!body.muted, deafened: !!body.deafened, lastSeen: Date.now() });
+    return done(localState(db, user));
+  }
+  if (path === '/api/voice/leave' && method === 'POST') {
+    db.voice = db.voice.filter((v) => v.userId !== user.id);
+    return done(localState(db, user));
+  }
+  fail('Introuvable');
+}
+
+function avatarHtml(user, small = false, dot = false) {
+  const inner = user && user.avatar
+    ? `<img src="${user.avatar}" alt="">`
+    : esc(((user && (user.displayName || user.username)) || '?').trim().charAt(0).toUpperCase());
+  const presence = dot ? `<span class="dot ${user && user.online ? 'on' : ''}"></span>` : '';
+  return `<span class="avatar ${small ? 'small' : ''}">${inner}${presence}</span>`;
+}
+
+/* ---------------- Authentification ---------------- */
+let authMode = 'register';
+function renderAuth() {
+  const register = authMode === 'register';
+  $('#auth-title').textContent = register ? 'Créer un compte' : 'Bon retour !';
+  $('#auth-sub').textContent = register ? 'Version GitHub Pages : les comptes sont stockés dans ce navigateur.' : 'On est contents de te revoir. Comptes stockés dans ce navigateur.';
+  $('#register-fields').classList.toggle('hidden', !register);
+  $('#login-fields').classList.toggle('hidden', register);
+  $('#auth-submit').textContent = register ? "S'inscrire" : 'Se connecter';
+  $('#f-password').autocomplete = register ? 'new-password' : 'current-password';
+  $('#auth-switch').innerHTML = register
+    ? 'Tu as déjà un compte ? <button type="button" id="switch-auth">Se connecter</button>'
+    : 'Pas encore de compte ? <button type="button" id="switch-auth">S\'inscrire</button>';
+  $('#switch-auth').onclick = () => { authMode = register ? 'login' : 'register'; renderAuth(); };
+}
+$('#auth-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const err = $('#auth-error');
+  err.classList.add('hidden');
+  try {
+    state = authMode === 'register'
+      ? await api('/api/register', { method: 'POST', body: {
+          email: $('#f-email').value, displayName: $('#f-display').value,
+          username: $('#f-username').value, password: $('#f-password').value } })
+      : await api('/api/login', { method: 'POST', body: {
+          login: $('#f-login').value, password: $('#f-password').value } });
+    enterApp();
+  } catch (ex) {
+    err.textContent = ex.message;
+    err.classList.remove('hidden');
+  }
+});
+
+function enterApp() {
+  $('#auth').classList.add('hidden');
+  $('#app').classList.remove('hidden');
+  render();
+}
+
+/* ---------------- Rendu principal ---------------- */
+function currentServer() {
+  return view.kind === 'server' ? state.servers.find((s) => s.id === view.serverId) : null;
+}
+
+function render() {
+  if (!state) return;
+  if (view.kind === 'server' && !currentServer()) view = { kind: 'friends', tab: 'online' };
+  renderRail(); renderSidebar(); renderProfileBar(); renderTopbar(); renderCenter(); renderRight(); renderVoicePanel();
+}
+
+function renderRail() {
+  const rail = $('#rail');
+  rail.innerHTML = `
+    <button class="rail-btn ${view.kind !== 'server' ? 'active' : ''}" id="rail-home" title="Amis">💬</button>
+    <div class="rail-sep"></div>
+    ${state.servers.map((s) => `
+      <button class="rail-btn ${view.kind === 'server' && view.serverId === s.id ? 'active' : ''}"
+              data-server="${s.id}" title="${esc(s.name)}">${esc(s.name.trim().charAt(0).toUpperCase())}</button>`).join('')}
+    <button class="rail-btn add" id="rail-add" title="Créer ou rejoindre un serveur">+</button>`;
+  $('#rail-home').onclick = () => { view = { kind: 'friends', tab: 'online' }; render(); };
+  rail.querySelectorAll('[data-server]').forEach((b) => {
+    b.onclick = () => {
+      const srv = state.servers.find((s) => s.id === b.dataset.server);
+      const firstText = srv.channels.find((c) => c.type === 'text');
+      view = { kind: 'server', serverId: srv.id, channelId: firstText && firstText.id };
+      render(); loadMessages();
+    };
+  });
+  $('#rail-add').onclick = openServerModal;
+}
+
+function renderSidebar() {
+  const nav = $('#sidebar-nav');
+  const srv = currentServer();
+  if (!srv) {
+    nav.innerHTML = `
+      <button class="nav-item ${view.kind === 'friends' ? 'active' : ''}" id="nav-friends">👥 Amis</button>
+      <div class="section-title"><span>Messages privés</span></div>
+      ${state.friends.map((f) => `
+        <button class="nav-item ${view.kind === 'dm' && view.userId === f.id ? 'active' : ''}" data-dm="${f.id}">
+          ${avatarHtml(f, true, true)}<span>${esc(f.displayName)}</span>
+        </button>`).join('') || '<p class="empty" style="padding:8px">Aucun ami pour le moment.</p>'}`;
+    $('#nav-friends').onclick = () => { view = { kind: 'friends', tab: 'online' }; render(); };
+    nav.querySelectorAll('[data-dm]').forEach((b) => { b.onclick = () => openDm(b.dataset.dm); });
+    return;
+  }
+  const textChannels = srv.channels.filter((c) => c.type === 'text');
+  const voiceChannels = srv.channels.filter((c) => c.type === 'voice');
+  nav.innerHTML = `
+    <div style="padding:6px 8px 2px"><b style="color:#fff">${esc(srv.name)}</b>
+      <div style="font-size:12px;color:#949ba4;margin-top:4px">Code d'invitation :
+        <button id="copy-invite" title="Copier" style="color:#00a8fc;font-weight:700">${esc(srv.inviteCode)}</button>
+      </div></div>
+    <div class="section-title"><span>Salons textuels</span><button id="add-text" title="Créer un salon textuel">+</button></div>
+    ${textChannels.map((c) => `
+      <button class="channel ${view.channelId === c.id ? 'active' : ''}" data-channel="${c.id}">
+        <span class="hash">#</span> ${esc(c.name)}</button>`).join('')}
+    <div class="section-title"><span>Salons vocaux</span><button id="add-voice" title="Créer un salon vocal">+</button></div>
+    ${voiceChannels.map((c) => `
+      <button class="channel" data-voice="${c.id}">🔊 ${esc(c.name)}</button>
+      ${srv.voice.filter((v) => v.channelId === c.id).map((v) => `
+        <div class="voice-member">${avatarHtml(v.user, true)}<span>${esc(v.user.displayName)}</span>
+          <span>${v.muted ? '🔇' : ''}${v.deafened ? '🎧' : ''}</span></div>`).join('')}`).join('')}`;
+  $('#copy-invite').onclick = async () => {
+    try { await navigator.clipboard.writeText(srv.inviteCode); $('#copy-invite').textContent = 'copié !'; }
+    catch { /* presse-papiers indisponible */ }
+    setTimeout(render, 1200);
+  };
+  nav.querySelectorAll('[data-channel]').forEach((b) => {
+    b.onclick = () => { view.channelId = b.dataset.channel; render(); loadMessages(); };
+  });
+  nav.querySelectorAll('[data-voice]').forEach((b) => {
+    b.onclick = () => joinVoice(srv.id, b.dataset.voice);
+  });
+  $('#add-text').onclick = () => openChannelModal(srv, 'text');
+  $('#add-voice').onclick = () => openChannelModal(srv, 'voice');
+}
+
+function renderProfileBar() {
+  const me = state.me;
+  $('#profile-bar').innerHTML = `
+    ${avatarHtml(me, true, true)}
+    <div class="who"><b>${esc(me.displayName)}</b><span>${esc(me.username)}</span></div>
+    <button class="icon-btn ${muted ? 'off' : ''}" id="toggle-mute" title="Micro">${muted ? '🔇' : '🎤'}</button>
+    <button class="icon-btn ${deafened ? 'off' : ''}" id="toggle-deafen" title="Casque">🎧</button>
+    <button class="icon-btn" id="open-settings" title="Paramètres du profil">⚙️</button>`;
+  $('#toggle-mute').onclick = () => { muted = !muted; if (voiceWhere) joinVoice(voiceWhere.serverId, voiceWhere.channelId); render(); };
+  $('#toggle-deafen').onclick = () => { deafened = !deafened; if (voiceWhere) joinVoice(voiceWhere.serverId, voiceWhere.channelId); render(); };
+  $('#open-settings').onclick = openSettingsModal;
+}
+
+function renderTopbar() {
+  const bar = $('#topbar');
+  if (view.kind === 'friends') {
+    const tabs = [['online', 'En ligne'], ['all', 'Tous'], ['pending', 'En attente'], ['add', 'Ajouter']];
+    bar.innerHTML = `<span class="title">👥 Amis</span>` + tabs.map(([key, label]) =>
+      `<button class="tab ${key === 'add' ? 'add' : ''} ${view.tab === key ? 'active' : ''}" data-tab="${key}">${label}${
+        key === 'pending' && state.pendingIncoming.length ? ` (${state.pendingIncoming.length})` : ''}</button>`).join('');
+    bar.querySelectorAll('[data-tab]').forEach((b) => {
+      b.onclick = () => { view.tab = b.dataset.tab; render(); };
+    });
+  } else if (view.kind === 'dm') {
+    const friend = state.friends.find((f) => f.id === view.userId);
+    bar.innerHTML = `<span class="title">@ ${esc(friend ? friend.displayName : '')}</span>`;
+  } else {
+    const srv = currentServer();
+    const channel = srv && srv.channels.find((c) => c.id === view.channelId);
+    bar.innerHTML = `<span class="title"><span style="color:#80848e">#</span> ${esc(channel ? channel.name : '')}</span>`;
+  }
+}
+
+function friendRow(f, actions = '') {
+  return `<div class="friend-row">${avatarHtml(f, false, true)}
+    <div class="who"><b>${esc(f.displayName)}</b><span>${esc(f.username)} · ${f.online ? 'En ligne' : 'Hors ligne'}</span></div>
+    <div class="row-actions">${actions}</div></div>`;
+}
+
+function renderCenter() {
+  const center = $('#center');
+  const chat = $('#chat');
+  const inChat = view.kind === 'dm' || view.kind === 'server';
+  center.classList.toggle('hidden', inChat);
+  chat.classList.toggle('hidden', !inChat);
+  if (inChat) {
+    const srv = currentServer();
+    const channel = srv && srv.channels.find((c) => c.id === view.channelId);
+    const friend = view.kind === 'dm' && state.friends.find((f) => f.id === view.userId);
+    $('#composer-input').placeholder = view.kind === 'dm'
+      ? `Envoyer un message à @${friend ? friend.displayName : ''}`
+      : `Envoyer un message dans #${channel ? channel.name : ''}`;
+    return;
+  }
+
+  if (view.tab === 'add') {
+    center.innerHTML = `
+      <div class="add-friend">
+        <h2 style="color:#fff;font-size:16px">AJOUTER UN AMI</h2>
+        <p style="color:#b5bac1;font-size:14px;margin-top:6px">
+          Tu peux ajouter un ami avec son nom d'utilisateur. Il doit déjà avoir créé son compte ici.</p>
+        <form class="row" id="add-friend-form">
+          <input id="add-friend-input" placeholder="Nom d'utilisateur de ton ami" autocomplete="off">
+          <button type="submit">Envoyer une demande d'ami</button>
+        </form>
+        <p class="notice hidden" id="add-friend-notice"></p>
+      </div>`;
+    $('#add-friend-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const notice = $('#add-friend-notice');
+      try {
+        state = await api('/api/friends/request', { method: 'POST', body: { username: $('#add-friend-input').value } });
+        render();
+        const n = $('#add-friend-notice');
+        if (n) { n.textContent = 'Demande envoyée !'; n.className = 'notice ok'; }
+      } catch (ex) {
+        notice.textContent = ex.message; notice.className = 'notice err';
+      }
+    };
+    return;
+  }
+
+  if (view.tab === 'pending') {
+    const incoming = state.pendingIncoming.map((p) => friendRow(p.from, `
+      <button class="round-btn accept" data-accept="${p.id}" title="Accepter">✔</button>
+      <button class="round-btn decline" data-decline="${p.id}" title="Refuser">✖</button>`)).join('');
+    const outgoing = state.pendingOutgoing.map((p) => friendRow(p.to, `
+      <button class="round-btn decline" data-decline="${p.id}" title="Annuler la demande">✖</button>`)).join('');
+    center.innerHTML = `<h3 style="color:#b5bac1;font-size:12px">EN ATTENTE — ${state.pendingIncoming.length + state.pendingOutgoing.length}</h3>
+      ${incoming}${outgoing || ''}${!incoming && !outgoing ? '<p class="empty">Aucune demande en attente.</p>' : ''}`;
+    center.querySelectorAll('[data-accept]').forEach((b) => { b.onclick = () => friendAction(b.dataset.accept, 'accept'); });
+    center.querySelectorAll('[data-decline]').forEach((b) => { b.onclick = () => friendAction(b.dataset.decline, 'decline'); });
+    return;
+  }
+
+  const list = view.tab === 'online' ? state.friends.filter((f) => f.online) : state.friends;
+  center.innerHTML = `<h3 style="color:#b5bac1;font-size:12px">${view.tab === 'online' ? 'EN LIGNE' : 'TOUS LES AMIS'} — ${list.length}</h3>
+    ${list.map((f) => friendRow(f, `<button class="round-btn" data-open-dm="${f.id}" title="Message">💬</button>`)).join('')
+      || '<p class="empty">Personne ici pour le moment. Ajoute un ami avec l’onglet « Ajouter ».</p>'}`;
+  center.querySelectorAll('[data-open-dm]').forEach((b) => { b.onclick = () => openDm(b.dataset.openDm); });
+}
+
+async function friendAction(id, action) {
+  try { state = await api(`/api/friends/${id}/${action}`, { method: 'POST', body: {} }); render(); }
+  catch (ex) { alert(ex.message); }
+}
+
+function renderRight() {
+  const right = $('#right');
+  const srv = currentServer();
+  if (srv) {
+    right.innerHTML = `<h2>Membres — ${srv.members.length}</h2>` +
+      srv.members.map((m) => friendRow(m)).join('');
+    return;
+  }
+  const online = state.friends.filter((f) => f.online);
+  right.innerHTML = `<h2>En ligne</h2>` +
+    (online.map((f) => friendRow(f)).join('') || '<p class="empty">Aucun ami en ligne.</p>');
+}
+
+/* ---------------- Messages ---------------- */
+function openDm(userId) {
+  view = { kind: 'dm', userId };
+  render(); loadMessages();
+}
+function messagesUrl() {
+  if (view.kind === 'dm') return `/api/dm/${view.userId}`;
+  if (view.kind === 'server' && view.channelId) {
+    return `/api/servers/${view.serverId}/channels/${view.channelId}/messages`;
+  }
+  return null;
+}
+async function loadMessages() {
+  const url = messagesUrl();
+  if (!url) return;
+  try {
+    const data = await api(url);
+    const box = $('#messages');
+    const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+    box.innerHTML = data.messages.map((m) => `
+      <div class="msg">${avatarHtml(m.author)}
+        <div class="body"><b>${esc(m.author ? m.author.displayName : 'Inconnu')}</b>
+          <time>${new Date(m.createdAt).toLocaleString('fr-FR')}</time>
+          <p>${esc(m.text)}</p></div></div>`).join('')
+      || '<p class="empty">Aucun message ici. À toi de commencer !</p>';
+    if (nearBottom) box.scrollTop = box.scrollHeight;
+  } catch { /* la vue a peut-être changé */ }
+}
+$('#composer').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const input = $('#composer-input');
+  const text = input.value.trim();
+  const url = messagesUrl();
+  if (!text || !url) return;
+  input.value = '';
+  try { await api(url, { method: 'POST', body: { text } }); loadMessages(); }
+  catch (ex) { alert(ex.message); input.value = text; }
+});
+$('#search').addEventListener('input', (e) => {
+  const q = e.target.value.trim().toLowerCase();
+  if (!q) return;
+  const friend = state && state.friends.find((f) =>
+    f.displayName.toLowerCase().includes(q) || f.username.toLowerCase().includes(q));
+  if (friend) openDm(friend.id);
+});
+
+/* ---------------- Présence vocale ---------------- */
+async function joinVoice(serverId, channelId) {
+  try {
+    state = await api('/api/voice/join', { method: 'POST', body: { serverId, channelId, muted, deafened } });
+    voiceWhere = { serverId, channelId };
+    render();
+  } catch (ex) { alert(ex.message); }
+}
+async function leaveVoice() {
+  try { state = await api('/api/voice/leave', { method: 'POST', body: {} }); } catch { /* déjà parti */ }
+  voiceWhere = null;
+  render();
+}
+function renderVoicePanel() {
+  const panel = $('#voice-panel');
+  if (!voiceWhere) { panel.classList.add('hidden'); panel.innerHTML = ''; return; }
+  const srv = state.servers.find((s) => s.id === voiceWhere.serverId);
+  const channel = srv && srv.channels.find((c) => c.id === voiceWhere.channelId);
+  panel.classList.remove('hidden');
+  panel.innerHTML = `
+    <div class="status">📶 Voix connectée</div>
+    <div class="where">${esc(channel ? channel.name : '')} / ${esc(srv ? srv.name : '')}<br>
+      <span style="color:#949ba4">Présence uniquement, sans audio réel.</span></div>
+    <div class="controls">
+      <button id="voice-mute" title="Micro">${muted ? '🔇' : '🎤'}</button>
+      <button id="voice-deafen" title="Casque">🎧</button>
+      <button class="hangup" id="voice-leave" title="Raccrocher">📞</button>
+    </div>`;
+  $('#voice-mute').onclick = () => { muted = !muted; joinVoice(voiceWhere.serverId, voiceWhere.channelId); };
+  $('#voice-deafen').onclick = () => { deafened = !deafened; joinVoice(voiceWhere.serverId, voiceWhere.channelId); };
+  $('#voice-leave').onclick = leaveVoice;
+}
+
+/* ---------------- Fenêtres modales ---------------- */
+function openModal(html) {
+  $('#modal-root').innerHTML = `<div class="modal-backdrop"><div class="modal">${html}</div></div>`;
+  $('.modal-backdrop').addEventListener('mousedown', (e) => {
+    if (e.target.classList.contains('modal-backdrop')) closeModal();
+  });
+  const close = $('#modal-close');
+  if (close) close.onclick = closeModal;
+}
+function closeModal() { $('#modal-root').innerHTML = ''; }
+const modalHead = (title) =>
+  `<header><h2>${esc(title)}</h2><button id="modal-close" class="icon-btn">✖</button></header>`;
+
+function openServerModal() {
+  openModal(`${modalHead('Créer ton serveur')}
+    <div class="body">
+      <p style="color:#b5bac1;font-size:14px">Ton serveur aura un salon textuel <b>#general</b>
+        et un salon vocal <b>Général</b>, plus un code d'invitation à partager.</p>
+      <label for="server-name">Nom du serveur</label>
+      <input id="server-name" placeholder="Mon serveur">
+      <p class="notice err hidden" id="server-error"></p>
+      <hr style="border-color:#3f4147;margin:20px 0">
+      <label for="join-code">Ou rejoindre avec un code d'invitation</label>
+      <input id="join-code" placeholder="Code reçu d'un ami">
+    </div>
+    <footer>
+      <button class="btn ghost" id="join-server">Rejoindre</button>
+      <button class="btn blue" id="create-server">Créer</button>
+    </footer>`);
+  const showError = (msg) => {
+    const el = $('#server-error'); el.textContent = msg; el.classList.remove('hidden');
+  };
+  $('#create-server').onclick = async () => {
+    try {
+      const data = await api('/api/servers', { method: 'POST', body: { name: $('#server-name').value } });
+      state = data;
+      const srv = state.servers.find((s) => s.id === data.createdServerId);
+      view = { kind: 'server', serverId: srv.id, channelId: srv.channels.find((c) => c.type === 'text').id };
+      closeModal(); render(); loadMessages();
+    } catch (ex) { showError(ex.message); }
+  };
+  $('#join-server').onclick = async () => {
+    try {
+      const data = await api('/api/servers/join', { method: 'POST', body: { code: $('#join-code').value } });
+      state = data;
+      const srv = state.servers.find((s) => s.id === data.joinedServerId);
+      view = { kind: 'server', serverId: srv.id, channelId: srv.channels.find((c) => c.type === 'text').id };
+      closeModal(); render(); loadMessages();
+    } catch (ex) { showError(ex.message); }
+  };
+}
+
+function openChannelModal(srv, type) {
+  openModal(`${modalHead(type === 'voice' ? 'Créer un salon vocal' : 'Créer un salon textuel')}
+    <div class="body">
+      <label for="channel-name">Nom du salon</label>
+      <input id="channel-name" placeholder="${type === 'voice' ? 'Général' : 'general'}">
+      <p class="notice err hidden" id="channel-error"></p>
+    </div>
+    <footer><button class="btn ghost" id="channel-cancel">Annuler</button>
+      <button class="btn blue" id="channel-create">Créer le salon</button></footer>`);
+  $('#channel-cancel').onclick = closeModal;
+  $('#channel-create').onclick = async () => {
+    try {
+      state = await api(`/api/servers/${srv.id}/channels`,
+        { method: 'POST', body: { name: $('#channel-name').value, type } });
+      closeModal(); render();
+    } catch (ex) {
+      const el = $('#channel-error'); el.textContent = ex.message; el.classList.remove('hidden');
+    }
+  };
+}
+
+function openSettingsModal() {
+  const me = state.me;
+  openModal(`${modalHead('Paramètres du profil')}
+    <div class="body">
+      <div class="profile-preview">${avatarHtml(me)}
+        <div><b style="color:#fff">${esc(me.displayName)}</b><br>
+          <span style="color:#b5bac1;font-size:13px">${esc(me.username)} · ${esc(me.email)}</span></div>
+      </div>
+      <label for="settings-display">Nom d'affichage</label>
+      <input id="settings-display" value="${esc(me.displayName)}">
+      <label>Photo de profil</label>
+      <input type="file" id="settings-photo" accept="image/*" class="hidden">
+      <button class="btn blue" id="settings-photo-btn">Changer la photo de profil</button>
+      <p class="notice hidden" id="settings-notice"></p>
+    </div>
+    <footer>
+      <button class="btn danger" id="settings-logout" style="margin-right:auto">Se déconnecter</button>
+      <button class="btn ghost" id="settings-cancel">Annuler</button>
+      <button class="btn blue" id="settings-save">Enregistrer</button>
+    </footer>`);
+  $('#settings-cancel').onclick = closeModal;
+  $('#settings-photo-btn').onclick = () => $('#settings-photo').click();
+  $('#settings-photo').onchange = (e) => {
+    const file = e.target.files[0];
+    if (file) openCropModal(file);
+  };
+  $('#settings-save').onclick = async () => {
+    try {
+      state = await api('/api/profile', { method: 'PUT', body: { displayName: $('#settings-display').value } });
+      closeModal(); render();
+    } catch (ex) {
+      const el = $('#settings-notice'); el.textContent = ex.message; el.className = 'notice err';
+    }
+  };
+  $('#settings-logout').onclick = async () => {
+    try { await api('/api/logout', { method: 'POST', body: {} }); } catch { /* session déjà fermée */ }
+    state = null; voiceWhere = null; closeModal();
+    $('#app').classList.add('hidden');
+    $('#auth').classList.remove('hidden');
+    authMode = 'login'; renderAuth();
+  };
+}
+
+/* Recadrage circulaire : glisser pour repositionner, curseur pour zoomer */
+function openCropModal(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    openModal(`${modalHead("Modifier l'image")}
+      <div class="body">
+        <div id="crop-stage"><img id="crop-img" alt=""><div id="crop-circle"></div></div>
+        <div class="crop-zoom"><span>🖼️</span>
+          <input type="range" id="crop-zoom" min="1" max="3" step="0.01" value="1"><span>🖼️</span></div>
+        <p class="notice err hidden" id="crop-error"></p>
+      </div>
+      <footer>
+        <button class="btn ghost" id="crop-reset" style="margin-right:auto;color:#00a8fc">Réinitialiser</button>
+        <button class="btn ghost" id="crop-cancel">Annuler</button>
+        <button class="btn blue" id="crop-apply">Appliquer</button>
+      </footer>`);
+    const stage = $('#crop-stage'), img = $('#crop-img'), zoom = $('#crop-zoom');
+    const CIRCLE = 260;
+    let scale = 1, baseScale = 1, x = 0, y = 0, dragging = null;
+    const clamp = () => {
+      const w = img.naturalWidth * baseScale * scale;
+      const h = img.naturalHeight * baseScale * scale;
+      const cx = stage.clientWidth / 2, cy = stage.clientHeight / 2;
+      x = Math.min(cx - CIRCLE / 2, Math.max(cx + CIRCLE / 2 - w, x));
+      y = Math.min(cy - CIRCLE / 2, Math.max(cy + CIRCLE / 2 - h, y));
+    };
+    const draw = () => {
+      clamp();
+      img.style.width = (img.naturalWidth * baseScale * scale) + 'px';
+      img.style.height = (img.naturalHeight * baseScale * scale) + 'px';
+      img.style.left = x + 'px'; img.style.top = y + 'px';
+    };
+    const reset = () => {
+      scale = 1; zoom.value = '1';
+      baseScale = Math.max(CIRCLE / img.naturalWidth, CIRCLE / img.naturalHeight);
+      x = (stage.clientWidth - img.naturalWidth * baseScale) / 2;
+      y = (stage.clientHeight - img.naturalHeight * baseScale) / 2;
+      draw();
+    };
+    img.onload = reset;
+    img.src = reader.result;
+    zoom.oninput = () => {
+      const cx = stage.clientWidth / 2, cy = stage.clientHeight / 2;
+      const old = scale; scale = Number(zoom.value);
+      x = cx - (cx - x) * (scale / old);
+      y = cy - (cy - y) * (scale / old);
+      draw();
+    };
+    stage.addEventListener('pointerdown', (e) => {
+      dragging = { px: e.clientX, py: e.clientY, x, y };
+      stage.setPointerCapture(e.pointerId);
+    });
+    stage.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      x = dragging.x + (e.clientX - dragging.px);
+      y = dragging.y + (e.clientY - dragging.py);
+      draw();
+    });
+    stage.addEventListener('pointerup', () => { dragging = null; });
+    $('#crop-reset').onclick = reset;
+    $('#crop-cancel').onclick = openSettingsModal;
+    $('#crop-apply').onclick = async () => {
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size; canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const cx = stage.clientWidth / 2, cy = stage.clientHeight / 2;
+      const factor = 1 / (baseScale * scale);
+      ctx.drawImage(img,
+        (cx - CIRCLE / 2 - x) * factor, (cy - CIRCLE / 2 - y) * factor,
+        CIRCLE * factor, CIRCLE * factor, 0, 0, size, size);
+      try {
+        state = await api('/api/profile', { method: 'PUT', body: { avatar: canvas.toDataURL('image/png') } });
+        closeModal(); render();
+      } catch (ex) {
+        const el = $('#crop-error'); el.textContent = ex.message; el.classList.remove('hidden');
+      }
+    };
+  };
+  reader.readAsDataURL(file);
+}
+
+/* ---------------- Actualisation ---------------- */
+setInterval(async () => {
+  if (!state) return;
+  try {
+    if (voiceWhere) {
+      state = await api('/api/voice/join', { method: 'POST',
+        body: { serverId: voiceWhere.serverId, channelId: voiceWhere.channelId, muted, deafened } });
+    } else {
+      state = await api('/api/state');
+    }
+    const active = document.activeElement;
+    const typing = active && (active.id === 'composer-input' || active.id === 'search' ||
+                              active.id === 'add-friend-input');
+    if (!typing && !$('#modal-root').innerHTML) render();
+    if (view.kind === 'dm' || view.kind === 'server') loadMessages();
+  } catch { /* hors ligne ou session expirée : on réessaiera */ }
+}, 3000);
+
+(async () => {
+  renderAuth();
+  try {
+    state = await api('/api/state');
+    enterApp();
+  } catch { /* pas encore connecté */ }
+})();
+</script>
+</body>
+</html>
