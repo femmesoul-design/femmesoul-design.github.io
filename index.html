@@ -276,10 +276,10 @@ let mobilePane = 'list'; // téléphone : 'list' (messages) ou 'content' (discus
 let muted = false, deafened = false, voiceWhere = null;
 
 // Sur GitHub Pages (.io), l'interface appelle le serveur Lust hébergé
-// sur GitHub Codespaces : les comptes vivent côté serveur, pas dans
+// sur Cloudflare (24h/24) : les comptes vivent côté serveur, pas dans
 // le navigateur. Seul le jeton de session est gardé localement.
 const API_BASE = location.hostname.endsWith('.github.io')
-  ? 'https://fluffy-space-trout-5v7qqx5vqpg5h4xwx-3000.app.github.dev'
+  ? 'https://lust.femmesoul-design.workers.dev'
   : '';
 async function api(path, options = {}) {
   const token = localStorage.getItem('lust_token');
