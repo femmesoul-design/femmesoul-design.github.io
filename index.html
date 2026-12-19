@@ -146,6 +146,44 @@
   .msg .body time { font-size: 12px; color: var(--text-faint); }
   .msg .body p { white-space: pre-wrap; word-break: break-word; }
   #composer { padding: 0 16px 22px; }
+  #composer-form { display: flex; align-items: center; gap: 6px; background: var(--bg-composer); border-radius: 8px; padding: 0 6px 0 2px; }
+  #composer-form input { flex: 1; background: transparent !important; }
+  #composer-attach { font-size: 20px; padding: 6px 8px; border-radius: 50%; color: var(--text-muted); }
+  #composer-attach:hover { color: var(--text-strong); background: var(--bg-hover); }
+  #composer-preview { margin-bottom: 8px; }
+  .pending-image { position: relative; display: inline-block; }
+  .pending-image img { max-width: 220px; max-height: 160px; border-radius: 10px; display: block; }
+  .pending-image button { position: absolute; top: -8px; right: -8px; width: 24px; height: 24px;
+    border-radius: 50%; background: var(--bg-rail); color: #fff; font-weight: 700; }
+  .msg-image { max-width: min(420px, 100%); max-height: 360px; border-radius: 10px;
+    margin-top: 6px; display: block; cursor: zoom-in; }
+  .image-modal-img { max-width: 100%; max-height: 65vh; border-radius: 10px; display: block; margin: 0 auto; }
+  .tag-pill { display: inline-flex; align-items: center; gap: 3px; vertical-align: middle;
+    margin-left: 6px; padding: 1px 6px 1px 4px; border-radius: 6px; font-size: 11px; font-weight: 800;
+    letter-spacing: .4px; background: var(--bg-hover); color: var(--text-strong);
+    border: 1px solid var(--border, rgba(255,255,255,.12)); white-space: nowrap; }
+  .tag-pill img { width: 14px; height: 14px; border-radius: 3px; object-fit: cover; }
+  .settings-layout { display: flex; gap: 18px; align-items: flex-start; }
+  .settings-nav { display: flex; flex-direction: column; gap: 4px; min-width: 150px; }
+  .settings-nav button { text-align: left; padding: 9px 12px; border-radius: 8px;
+    color: var(--text-muted); font-weight: 600; font-size: 14px; }
+  .settings-nav button:hover { background: var(--bg-hover); color: var(--text-strong); }
+  .settings-nav button.active { background: var(--bg-active); color: var(--text-strong); }
+  .settings-content { flex: 1; min-width: 0; }
+  @media (max-width: 700px) {
+    .settings-layout { flex-direction: column; }
+    .settings-nav { flex-direction: row; min-width: 0; }
+  }
+  .badge-grid { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+  .badge-grid button { width: 52px; height: 52px; border-radius: 10px; font-size: 24px;
+    background: var(--bg-hover); border: 2px solid transparent; }
+  .badge-grid button.selected { border-color: var(--accent, #5865f2); }
+  .badge-grid button img { width: 34px; height: 34px; object-fit: cover; border-radius: 6px; }
+  .tag-row { display: flex; align-items: center; gap: 10px; padding: 10px 8px; border-radius: 10px; }
+  .tag-row:hover { background: var(--bg-hover); }
+  .tag-row .who { flex: 1; min-width: 0; }
+  .tag-row .who b { color: var(--text-strong); display: block; }
+  .tag-row .who span { color: var(--text-muted); font-size: 12px; }
   #composer input { background: var(--bg-composer); border: 0; padding: 13px; }
   #voice-panel { margin: 10px; background: var(--bg-panel); border-radius: 8px; padding: 12px; }
   #voice-panel .status { color: #23a55a; font-weight: 700; font-size: 14px; }
@@ -353,7 +391,14 @@
       <div id="center"></div>
       <div id="chat" class="hidden">
         <div id="messages"></div>
-        <form id="composer"><input id="composer-input" autocomplete="off"></form>
+        <div id="composer">
+          <div id="composer-preview" class="hidden"></div>
+          <form id="composer-form">
+            <button type="button" id="composer-attach" title="Envoyer une image">➕</button>
+            <input type="file" id="composer-file" accept="image/*" class="hidden">
+            <input id="composer-input" autocomplete="off">
+          </form>
+        </div>
       </div>
       <aside id="right"></aside>
     </div>
@@ -426,6 +471,15 @@ const bannerStyle = (desc) => {
 };
 const crownHtml = (srv, userId) => (srv && userId === srv.ownerId
   ? `<img class="crown" src="${CROWN}" alt="" title="Créateur du serveur">` : '');
+// Tag de serveur équipé, affiché à côté du pseudo (badge + 5 caractères max).
+const tagPillHtml = (text, badge) => {
+  if (!text) return '';
+  const badgeHtml = !badge ? ''
+    : badge.startsWith('data:image/') ? `<img src="${badge}" alt="">`
+    : `<span>${esc(badge)}</span>`;
+  return `<span class="tag-pill">${badgeHtml}${esc(text)}</span>`;
+};
+const tagHtml = (user) => (user && user.tag ? tagPillHtml(user.tag.text, user.tag.badge) : '');
 
 /* ---------------- Thèmes ---------------- */
 const THEME_LABELS = [
@@ -552,7 +606,7 @@ function openProfileModal(userId) {
       <div class="profile-pop-banner"${bannerStyle(user.banner)}></div>
       <div class="profile-pop-head">
         ${avatarHtml(user, false, true, false)}
-        <div class="profile-pop-name">${esc(user.displayName)}${crownHtml(srv, user.id)}</div>
+        <div class="profile-pop-name">${esc(user.displayName)}${crownHtml(srv, user.id)}${tagHtml(user)}</div>
         <div class="profile-pop-username">${esc(user.username)} · ${user.online ? '🟢 En ligne' : '⚪ Hors ligne'}</div>
         <div class="profile-pop-actions">${actions}</div>
         ${user.bio ? `<div class="profile-pop-bio">${linkifyBio(user.bio)}</div>` : ''}
@@ -691,7 +745,7 @@ function renderSidebar() {
       <div class="section-title"><span>Messages privés</span></div>
       ${state.friends.map((f) => `
         <button class="nav-item ${view.kind === 'dm' && view.userId === f.id ? 'active' : ''}" data-dm="${f.id}">
-          ${avatarHtml(f, true, true)}<span data-profile="${f.id}">${esc(f.displayName)}</span>
+          ${avatarHtml(f, true, true)}<span data-profile="${f.id}">${esc(f.displayName)}${tagHtml(f)}</span>
         </button>`).join('') || '<p class="empty" style="padding:8px">Aucun ami pour le moment.</p>'}`;
     $('#nav-friends').onclick = () => { view = { kind: 'friends', tab: 'online' }; mobilePane = 'content'; render(); };
     nav.querySelectorAll('[data-mobile-tab]').forEach((b) => {
@@ -726,7 +780,7 @@ function renderSidebar() {
     ${voiceChannels.map((c) => `
       <button class="channel" data-voice="${c.id}">🔊 ${esc(c.name)}</button>
       ${srv.voice.filter((v) => v.channelId === c.id).map((v) => `
-        <div class="voice-member">${avatarHtml(v.user, true)}<span data-profile="${v.user.id}">${esc(v.user.displayName)}${crownHtml(srv, v.user.id)}</span>
+        <div class="voice-member">${avatarHtml(v.user, true)}<span data-profile="${v.user.id}">${esc(v.user.displayName)}${crownHtml(srv, v.user.id)}${tagHtml(v.user)}</span>
           <span>${v.muted ? '🔇' : ''}${v.deafened ? '🎧' : ''}</span></div>`).join('')}`).join('')}`;
   const serverSettingsBtn = $('#server-settings');
   if (serverSettingsBtn) serverSettingsBtn.onclick = () => openServerSettingsModal(srv.id);
@@ -754,7 +808,7 @@ function renderProfileBar() {
     ? `linear-gradient(rgba(0,0,0,.45), rgba(0,0,0,.45)), ${bg}` : '';
   bar.innerHTML = `
     ${avatarHtml(me, true, true)}
-    <div class="who" data-profile="${me.id}" title="Voir mon profil"><b>${esc(me.displayName)}</b><span>${esc(me.username)}</span></div>
+    <div class="who" data-profile="${me.id}" title="Voir mon profil"><b>${esc(me.displayName)}${tagHtml(me)}</b><span>${esc(me.username)}</span></div>
     <button class="icon-btn ${muted ? 'off' : ''}" id="toggle-mute" title="Micro">${muted ? '🔇' : '🎤'}</button>
     <button class="icon-btn ${deafened ? 'off' : ''}" id="toggle-deafen" title="Casque">🎧</button>
     <button class="icon-btn" id="open-settings" title="Paramètres du profil">⚙️</button>`;
@@ -787,7 +841,7 @@ function renderTopbar() {
 
 function friendRow(f, actions = '', crown = '') {
   return `<div class="friend-row">${avatarHtml(f, false, true)}
-    <div class="who"><b data-profile="${f.id}">${esc(f.displayName)}${crown}</b><span>${esc(f.username)} · ${f.online ? 'En ligne' : 'Hors ligne'}</span></div>
+    <div class="who"><b data-profile="${f.id}">${esc(f.displayName)}${crown}${tagHtml(f)}</b><span>${esc(f.username)} · ${f.online ? 'En ligne' : 'Hors ligne'}</span></div>
     <div class="row-actions">${actions}</div></div>`;
 }
 
@@ -896,23 +950,135 @@ async function loadMessages() {
     const srv = currentServer();
     box.innerHTML = data.messages.map((m) => `
       <div class="msg">${avatarHtml(m.author)}
-        <div class="body"><b ${m.author ? `data-profile="${m.author.id}"` : ''}>${esc(m.author ? m.author.displayName : 'Inconnu')}${m.author ? crownHtml(srv, m.author.id) : ''}</b>
+        <div class="body"><b ${m.author ? `data-profile="${m.author.id}"` : ''}>${esc(m.author ? m.author.displayName : 'Inconnu')}${m.author ? crownHtml(srv, m.author.id) : ''}${tagHtml(m.author)}</b>
           <time>${new Date(m.createdAt).toLocaleString('fr-FR')}</time>
-          <p>${esc(m.text)}</p></div></div>`).join('')
+          ${m.text ? `<p>${esc(m.text)}</p>` : ''}
+          ${m.image ? `<img class="msg-image" src="${m.image}" alt="Image envoyée" title="Cliquer pour agrandir / copier">` : ''}
+        </div></div>`).join('')
       || '<p class="empty">Aucun message ici. À toi de commencer !</p>';
+    box.querySelectorAll('.msg-image').forEach((img) => {
+      img.onclick = () => openImageModal(img.src);
+    });
     if (nearBottom) box.scrollTop = box.scrollHeight;
   } catch { /* la vue a peut-être changé */ }
 }
-$('#composer').addEventListener('submit', async (e) => {
+let pendingImage = null;
+function showPendingImage() {
+  const box = $('#composer-preview');
+  if (!pendingImage) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  box.classList.remove('hidden');
+  box.innerHTML = `<span class="pending-image"><img src="${pendingImage}" alt="Image à envoyer">
+    <button type="button" id="composer-preview-remove" title="Retirer l'image">✖</button></span>`;
+  $('#composer-preview-remove').onclick = () => { pendingImage = null; showPendingImage(); };
+}
+// Réduit une image collée/jointe si elle est trop lourde (GIF animé gardé tel quel si ≤ 1 Mo).
+function imageFileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith('image/')) { reject(new Error("Ce n'est pas une image.")); return; }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Impossible de lire cette image.'));
+    reader.onload = () => {
+      const data = reader.result;
+      if (data.length <= 1_400_000) { resolve(data); return; }
+      if (file.type === 'image/gif') { reject(new Error('GIF trop lourd (1 Mo maximum).')); return; }
+      const img = new Image();
+      img.onerror = () => reject(new Error('Impossible de lire cette image.'));
+      img.onload = () => {
+        const scale = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
+      };
+      img.src = data;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+async function attachImageFile(file) {
+  try {
+    pendingImage = await imageFileToDataUrl(file);
+    showPendingImage();
+    $('#composer-input').focus();
+  } catch (ex) { alert(ex.message); }
+}
+$('#composer-attach').onclick = () => $('#composer-file').click();
+$('#composer-file').onchange = (e) => {
+  if (e.target.files[0]) attachImageFile(e.target.files[0]);
+  e.target.value = '';
+};
+// Coller une image (Ctrl+V) dans une discussion
+document.addEventListener('paste', (e) => {
+  if (!state || (view.kind !== 'dm' && view.kind !== 'server')) return;
+  if ($('#modal-root').innerHTML) return;
+  const active = document.activeElement;
+  if (active && active.tagName === 'TEXTAREA') return;
+  if (active && active.tagName === 'INPUT' && active.id !== 'composer-input') return;
+  const item = [...(e.clipboardData ? e.clipboardData.items : [])]
+    .find((i) => i.type.startsWith('image/'));
+  if (!item) return;
+  e.preventDefault();
+  attachImageFile(item.getAsFile());
+});
+// Glisser-déposer une image dans la discussion
+$('#chat').addEventListener('dragover', (e) => e.preventDefault());
+$('#chat').addEventListener('drop', (e) => {
+  e.preventDefault();
+  const file = [...e.dataTransfer.files].find((f) => f.type.startsWith('image/'));
+  if (file) attachImageFile(file);
+});
+$('#composer-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const input = $('#composer-input');
   const text = input.value.trim();
   const url = messagesUrl();
-  if (!text || !url) return;
-  input.value = '';
-  try { await api(url, { method: 'POST', body: { text } }); loadMessages(); }
-  catch (ex) { alert(ex.message); input.value = text; }
+  if ((!text && !pendingImage) || !url) return;
+  const image = pendingImage;
+  input.value = ''; pendingImage = null; showPendingImage();
+  try {
+    await api(url, { method: 'POST', body: image ? { text, image } : { text } });
+    loadMessages();
+  } catch (ex) {
+    alert(ex.message); input.value = text; pendingImage = image; showPendingImage();
+  }
 });
+// Agrandir une image reçue, la copier ou la télécharger
+function openImageModal(src) {
+  openModal(`${modalHead('Image')}
+    <div class="body"><img class="image-modal-img" src="${src}" alt="Image">
+      <p class="notice hidden" id="image-notice"></p></div>
+    <footer>
+      <button class="btn ghost" id="image-close">Fermer</button>
+      <button class="btn ghost" id="image-download">Télécharger</button>
+      <button class="btn blue" id="image-copy">Copier l'image</button>
+    </footer>`, true);
+  const notice = (msg, ok = false) => {
+    const el = $('#image-notice');
+    el.textContent = msg; el.className = 'notice ' + (ok ? 'ok' : 'err');
+  };
+  $('#image-close').onclick = closeModal;
+  $('#image-download').onclick = () => {
+    const a = document.createElement('a');
+    a.href = src; a.download = 'lust-image'; a.click();
+  };
+  $('#image-copy').onclick = async () => {
+    try {
+      const blob = await (await fetch(src)).blob();
+      let png = blob;
+      if (blob.type !== 'image/png') {
+        const img = new Image();
+        await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = src; });
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+        canvas.getContext('2d').drawImage(img, 0, 0);
+        png = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+      }
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      notice('Image copiée ✓ Tu peux la coller où tu veux (Ctrl+V).', true);
+    } catch { notice("Copie impossible dans ce navigateur : utilise Télécharger, ou clic droit sur l'image."); }
+  };
+}
 $('#search').addEventListener('input', (e) => {
   const q = e.target.value.trim().toLowerCase();
   if (!q) return;
@@ -1104,7 +1270,18 @@ function wireBannerControls(prefix, { setBanner, onError, beforeCrop, reopen }) 
     setBanner(`gradient:${$(`#${prefix}-banner-grad1`).value},${$(`#${prefix}-banner-grad2`).value}`);
 }
 
-function openSettingsModal(draft = null) {
+const TAG_BADGE_PRESETS = ['🍃', '⚔️', '💗', '🔥', '💧', '💀', '🌙', '⚡', '🍄', '⭐'];
+function settingsNavHtml(active, items) {
+  return `<nav class="settings-nav">${items.map(([key, label]) =>
+    `<button type="button" data-settings-tab="${key}" class="${active === key ? 'active' : ''}">${label}</button>`).join('')}</nav>`;
+}
+function wireSettingsNav(onTab) {
+  document.querySelectorAll('[data-settings-tab]').forEach((b) => {
+    b.onclick = () => onTab(b.dataset.settingsTab);
+  });
+}
+
+function openSettingsModal(draft = null, tab = 'profil') {
   const me = state.me;
   const d = draft || {
     displayName: me.displayName, username: me.username,
@@ -1113,8 +1290,73 @@ function openSettingsModal(draft = null) {
     banner: me.banner || null, bio: me.bio || '',
   };
   const usernameLocked = me.nextUsernameChangeAt && me.nextUsernameChangeAt > Date.now();
+  if (tab === 'tags') {
+    const taggedServers = state.servers.filter((srv) => srv.tagText);
+    openModal(`${modalHead('Paramètres du profil')}
+      <div class="body"><div class="settings-layout">
+        ${settingsNavHtml('tags', [['profil', 'Profil'], ['tags', 'Tags']])}
+        <div class="settings-content">
+          <p style="color:var(--text-muted);font-size:14px;margin-bottom:12px">
+            Équipe le tag d'un de tes serveurs : il s'affichera à côté de ton pseudo partout.</p>
+          <input id="tags-search" placeholder="Rechercher" autocomplete="off">
+          <div id="tags-list" style="margin-top:10px"></div>
+          <p class="notice hidden" id="settings-notice"></p>
+        </div>
+      </div></div>
+      <footer>
+        <button class="btn danger" id="settings-logout" style="margin-right:auto">Se déconnecter</button>
+        <button class="btn blue" id="tags-close">Fermer</button>
+      </footer>`, true);
+    const notice = (msg, ok = false) => {
+      const el = $('#settings-notice');
+      if (!el) return;
+      el.textContent = msg; el.className = 'notice ' + (ok ? 'ok' : 'err');
+    };
+    const renderTagList = () => {
+      const q = $('#tags-search').value.trim().toLowerCase();
+      const list = taggedServers.filter((srv) => srv.name.toLowerCase().includes(q));
+      $('#tags-list').innerHTML =
+        (me.tagServerId ? `<div class="tag-row"><div class="who"><b>Aucun tag</b>
+            <span>Retirer le tag équipé</span></div>
+            <button type="button" class="btn ghost" data-equip-tag="">Retirer</button></div>` : '') +
+        (list.map((srv) => `<div class="tag-row">
+            ${srv.icon ? `<img src="${srv.icon}" alt="" style="width:36px;height:36px;border-radius:50%;object-fit:cover">`
+              : `<span style="width:36px;height:36px;border-radius:50%;background:var(--bg-hover);display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--text-strong)">${esc(srv.name.trim().charAt(0).toUpperCase())}</span>`}
+            <div class="who"><b>${esc(srv.name)}</b><span>${srv.members.length} membre${srv.members.length > 1 ? 's' : ''}</span></div>
+            ${tagPillHtml(srv.tagText, srv.tagBadge)}
+            <button type="button" class="btn ${me.tagServerId === srv.id ? 'ghost' : 'blue'}"
+              data-equip-tag="${srv.id}" ${me.tagServerId === srv.id ? 'disabled' : ''}>
+              ${me.tagServerId === srv.id ? 'Équipé ✓' : 'Équiper'}</button>
+          </div>`).join('')
+        || '<p class="empty">Aucun tag de serveur. Le créateur d\'un serveur peut en créer un dans les paramètres du serveur, onglet « Tag du serveur ».</p>');
+      document.querySelectorAll('[data-equip-tag]').forEach((b) => {
+        b.onclick = async () => {
+          try {
+            state = await api('/api/profile', { method: 'PUT',
+              body: { tagServerId: b.dataset.equipTag || null } });
+            render(); openSettingsModal(d, 'tags');
+          } catch (ex) { notice(ex.message); }
+        };
+      });
+    };
+    $('#tags-search').oninput = renderTagList;
+    renderTagList();
+    wireSettingsNav((next) => openSettingsModal(d, next));
+    $('#tags-close').onclick = closeModal;
+    $('#settings-logout').onclick = async () => {
+      try { await api('/api/logout', { method: 'POST', body: {} }); } catch { /* session déjà fermée */ }
+      localStorage.removeItem('lust_token');
+      state = null; voiceWhere = null; closeModal();
+      $('#app').classList.add('hidden');
+      $('#auth').classList.remove('hidden');
+      authMode = 'login'; renderAuth();
+    };
+    return;
+  }
   openModal(`${modalHead('Paramètres du profil')}
-    <div class="body">
+    <div class="body"><div class="settings-layout">
+      ${settingsNavHtml('profil', [['profil', 'Profil'], ['tags', 'Tags']])}
+      <div class="settings-content">
       <div class="preview-card">
         <div class="preview-banner" id="settings-banner-preview"${bannerStyle(d.banner)}></div>
         <div class="preview-body">
@@ -1158,7 +1400,8 @@ function openSettingsModal(draft = null) {
         <span style="color:var(--text-muted);font-size:13px">Dégradé entre tes deux couleurs</span>
       </div>
       <p class="notice hidden" id="settings-notice"></p>
-    </div>
+      </div>
+    </div></div>
     <footer>
       <button class="btn danger" id="settings-logout" style="margin-right:auto">Se déconnecter</button>
       <button class="btn ghost" id="settings-cancel">Annuler</button>
@@ -1169,7 +1412,9 @@ function openSettingsModal(draft = null) {
     if (!el) return;
     el.textContent = msg; el.className = 'notice ' + (ok ? 'ok' : 'err');
   };
+  wireSettingsNav((next) => { capture(); openSettingsModal(d, next); });
   const capture = () => {
+    if (!$('#settings-display')) return d;
     d.displayName = $('#settings-display').value;
     d.username = $('#settings-username').value;
     d.bio = $('#settings-bio').value;
@@ -1253,15 +1498,115 @@ function openSettingsModal(draft = null) {
 }
 
 /* Paramètres du serveur, réservés au créateur (façon capture Discord) */
-function openServerSettingsModal(serverId, draft = null) {
+function openServerSettingsModal(serverId, draft = null, tab = 'profil') {
   const srv = state.servers.find((x) => x.id === serverId);
   if (!srv || srv.ownerId !== state.me.id) return;
-  const d = draft || { name: srv.name, icon: srv.icon || null, banner: srv.banner || null };
+  const d = draft || { name: srv.name, icon: srv.icon || null, banner: srv.banner || null,
+    tagText: srv.tagText || '', tagBadge: srv.tagBadge || null };
+  if (tab === 'tag') {
+    openModal(`${modalHead('Paramètres du serveur')}
+      <div class="body"><div class="settings-layout">
+        ${settingsNavHtml('tag', [['profil', 'Profil du serveur'], ['tag', 'Tag du serveur']])}
+        <div class="settings-content">
+          <p style="color:var(--text-muted);font-size:14px;margin-bottom:12px">
+            Crée un tag que les membres de ton serveur peuvent afficher à côté de leur pseudo !
+            Ils l'équipent dans leurs paramètres, onglet « Tags ».</p>
+          <div class="preview-card"><div class="preview-body">
+            <b style="color:var(--text-strong)">${esc(state.me.displayName)}</b><span id="srv-tag-preview">${tagPillHtml(d.tagText, d.tagBadge)}</span>
+            <div style="color:var(--text-muted);font-size:13px;margin-top:4px">Aperçu à côté d'un pseudo</div>
+          </div></div>
+          <label for="srv-tag-text">Choisis ton tag (5 caractères maximum, lettres et chiffres)</label>
+          <input id="srv-tag-text" maxlength="5" value="${esc(d.tagText)}" placeholder="Ex : LUST"
+            autocomplete="off" style="text-transform:uppercase">
+          <label>Choisis un badge</label>
+          <div class="badge-grid" id="srv-tag-badges">
+            ${TAG_BADGE_PRESETS.map((emoji) => `<button type="button" data-tag-badge="${emoji}"
+              class="${d.tagBadge === emoji ? 'selected' : ''}" title="Badge ${emoji}">${emoji}</button>`).join('')}
+            ${d.tagBadge && d.tagBadge.startsWith('data:image/')
+              ? `<button type="button" class="selected" title="Ton image"><img src="${d.tagBadge}" alt=""></button>` : ''}
+          </div>
+          <div class="banner-actions">
+            <input type="file" id="srv-tag-file" accept="image/*" class="hidden">
+            <button type="button" class="btn blue" id="srv-tag-upload">Image ou GIF…</button>
+            <button type="button" class="btn ghost" id="srv-tag-badge-delete">Supprimer le badge</button>
+          </div>
+          <p class="notice hidden" id="srv-notice"></p>
+          <div class="danger-zone">
+            <b style="color:var(--text-strong)">Supprimer le tag du serveur</b>
+            <p style="color:var(--text-muted);font-size:13px;margin:6px 0 12px">
+              Les membres qui le portent ne l'afficheront plus.</p>
+            <button type="button" class="btn danger" id="srv-tag-delete">Supprimer le tag</button>
+          </div>
+        </div>
+      </div></div>
+      <footer>
+        <button class="btn ghost" id="srv-cancel">Annuler</button>
+        <button class="btn blue" id="srv-tag-save">Enregistrer le tag</button>
+      </footer>`, true);
+    const notice = (msg, ok = false) => {
+      const el = $('#srv-notice');
+      if (!el) return;
+      el.textContent = msg; el.className = 'notice ' + (ok ? 'ok' : 'err');
+    };
+    const refreshTagPreview = () => {
+      $('#srv-tag-preview').innerHTML = tagPillHtml(d.tagText, d.tagBadge);
+    };
+    $('#srv-tag-text').oninput = (e) => {
+      d.tagText = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+      e.target.value = d.tagText;
+      refreshTagPreview();
+    };
+    document.querySelectorAll('[data-tag-badge]').forEach((b) => {
+      b.onclick = () => {
+        d.tagBadge = b.dataset.tagBadge;
+        document.querySelectorAll('[data-tag-badge]').forEach((x) =>
+          x.classList.toggle('selected', x === b));
+        refreshTagPreview();
+      };
+    });
+    $('#srv-tag-upload').onclick = () => $('#srv-tag-file').click();
+    $('#srv-tag-file').onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      handleUpload(file, {
+        shape: 'circle', gifMax: 300_000,
+        onDone: (data) => { d.tagBadge = data; openServerSettingsModal(serverId, d, 'tag'); },
+        onCancel: () => openServerSettingsModal(serverId, d, 'tag'),
+        onError: notice,
+      });
+    };
+    $('#srv-tag-badge-delete').onclick = () => {
+      d.tagBadge = null;
+      document.querySelectorAll('[data-tag-badge]').forEach((x) => x.classList.remove('selected'));
+      refreshTagPreview();
+    };
+    wireSettingsNav((next) => openServerSettingsModal(serverId, d, next));
+    $('#srv-cancel').onclick = closeModal;
+    $('#srv-tag-save').onclick = async () => {
+      if (!d.tagText) { notice('Écris un tag de 1 à 5 caractères, ou supprime le tag.'); return; }
+      try {
+        state = await api(`/api/servers/${serverId}`, { method: 'PUT',
+          body: { tagText: d.tagText, tagBadge: d.tagBadge } });
+        render(); notice('Tag du serveur enregistré ✓ Tes membres peuvent l\'équiper dans Paramètres → Tags.', true);
+      } catch (ex) { notice(ex.message); }
+    };
+    $('#srv-tag-delete').onclick = async () => {
+      try {
+        state = await api(`/api/servers/${serverId}`, { method: 'PUT',
+          body: { tagText: null, tagBadge: null } });
+        d.tagText = ''; d.tagBadge = null;
+        render(); openServerSettingsModal(serverId, d, 'tag');
+      } catch (ex) { notice(ex.message); }
+    };
+    return;
+  }
   const iconHtml = d.icon
     ? `<img src="${d.icon}" alt="">`
     : esc((d.name || '?').trim().charAt(0).toUpperCase());
-  openModal(`${modalHead('Profil du serveur')}
-    <div class="body">
+  openModal(`${modalHead('Paramètres du serveur')}
+    <div class="body"><div class="settings-layout">
+      ${settingsNavHtml('profil', [['profil', 'Profil du serveur'], ['tag', 'Tag du serveur']])}
+      <div class="settings-content">
       <div class="preview-card">
         <div class="preview-banner" id="srv-banner-preview"${bannerStyle(d.banner)}></div>
         <div class="preview-body">
@@ -1288,7 +1633,8 @@ function openServerSettingsModal(serverId, draft = null) {
         <button type="button" class="btn danger" id="srv-delete">Supprimer le serveur</button>
         <button type="button" class="btn ghost hidden" id="srv-delete-cancel">Non, garder le serveur</button>
       </div>
-    </div>
+      </div>
+    </div></div>
     <footer>
       <button class="btn ghost" id="srv-cancel">Annuler</button>
       <button class="btn blue" id="srv-save">Enregistrer</button>
@@ -1298,7 +1644,8 @@ function openServerSettingsModal(serverId, draft = null) {
     if (!el) return;
     el.textContent = msg; el.className = 'notice ' + (ok ? 'ok' : 'err');
   };
-  const capture = () => { d.name = $('#srv-name').value; return d; };
+  const capture = () => { if ($('#srv-name')) d.name = $('#srv-name').value; return d; };
+  wireSettingsNav((next) => { capture(); openServerSettingsModal(serverId, d, next); });
   $('#srv-name').oninput = (e) => { $('#srv-preview-name').textContent = e.target.value; };
   $('#srv-cancel').onclick = closeModal;
   $('#srv-icon-btn').onclick = () => $('#srv-icon-file').click();
