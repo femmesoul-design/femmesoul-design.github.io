@@ -4,157 +4,230 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lust</title>
+<link rel="icon" type="image/png" id="favicon">
 <style>
+  /* Thèmes : sombre clair (défaut), clair, sombre, éclipse, personnalisé.
+     Le personnalisé remplit ces variables en JS depuis deux couleurs. */
+  :root {
+    --bg-rail:#1e1f22; --bg-sidebar:#2b2d31; --bg-main:#313338; --bg-panel:#232428;
+    --bg-modal:#313338; --bg-input:#1e1f22; --bg-hover:#35373c; --bg-active:#43444b;
+    --bg-composer:#383a40; --text:#dbdee1; --text-strong:#fff; --text-muted:#b5bac1;
+    --text-faint:#949ba4; --border:#3f4147; --accent:#5865f2; --accent-hover:#4752c4;
+    --link:#00a8fc; --custom1:#5865f2; --custom2:#eb459e;
+  }
+  html[data-theme="clair"] {
+    --bg-rail:#e3e5e8; --bg-sidebar:#f2f3f5; --bg-main:#ffffff; --bg-panel:#ebedef;
+    --bg-modal:#ffffff; --bg-input:#e3e5e8; --bg-hover:#e0e1e5; --bg-active:#d4d7dc;
+    --bg-composer:#ebedef; --text:#313338; --text-strong:#060607; --text-muted:#4e5058;
+    --text-faint:#6d6f78; --border:#d4d7dc;
+  }
+  html[data-theme="sombre"] {
+    --bg-rail:#111214; --bg-sidebar:#1a1b1e; --bg-main:#232428; --bg-panel:#17181a;
+    --bg-modal:#232428; --bg-input:#111214; --bg-hover:#26272b; --bg-active:#33343a;
+    --bg-composer:#2a2b30; --text:#dbdee1; --text-strong:#fff; --text-muted:#a8adb5;
+    --text-faint:#80848e; --border:#2e2f34;
+  }
+  html[data-theme="eclipse"] {
+    --bg-rail:#000000; --bg-sidebar:#050505; --bg-main:#0a0a0a; --bg-panel:#000000;
+    --bg-modal:#0d0d0d; --bg-input:#000000; --bg-hover:#161616; --bg-active:#222222;
+    --bg-composer:#111111; --text:#e6e6e6; --text-strong:#ffffff; --text-muted:#a3a3a3;
+    --text-faint:#737373; --border:#262626;
+  }
+  html[data-theme="personnalise"] #app,
+  html[data-theme="personnalise"] #auth {
+    background: linear-gradient(135deg, var(--custom1), var(--custom2));
+  }
   * { box-sizing: border-box; margin: 0; font-family: "Segoe UI", system-ui, sans-serif; }
-  body { background: #1e1f22; color: #dbdee1; height: 100vh; overflow: hidden; }
+  body { background: var(--bg-rail); color: var(--text); height: 100vh; overflow: hidden; }
   button { cursor: pointer; border: 0; background: none; color: inherit; font-size: 14px; }
-  input { background: #1e1f22; border: 1px solid #111; color: #fff; border-radius: 4px; padding: 10px; width: 100%; }
-  input:focus { outline: 1px solid #5865f2; }
+  input { background: var(--bg-input); border: 1px solid var(--border); color: var(--text-strong); border-radius: 4px; padding: 10px; width: 100%; }
+  input:focus { outline: 1px solid var(--accent); }
   .hidden { display: none !important; }
 
   /* --- Écran de connexion / inscription --- */
   #auth { height: 100vh; display: flex; align-items: center; justify-content: center;
-          background: radial-gradient(circle at 30% 20%, #5865f2 0, #313338 55%, #1e1f22 100%); padding: 16px; }
-  .auth-card { background: #313338; border-radius: 8px; padding: 32px; width: 100%; max-width: 420px;
+          background: radial-gradient(circle at 30% 20%, var(--accent) 0, var(--bg-main) 55%, var(--bg-rail) 100%); padding: 16px; }
+  .auth-card { background: var(--bg-modal); border-radius: 8px; padding: 32px; width: 100%; max-width: 420px;
                box-shadow: 0 8px 32px rgba(0,0,0,.5); }
-  .auth-card h1 { font-size: 24px; text-align: center; color: #fff; }
-  .auth-card p.sub { text-align: center; color: #b5bac1; margin: 8px 0 20px; font-size: 14px; }
+  .auth-card h1 { font-size: 24px; text-align: center; color: var(--text-strong); }
+  .auth-card p.sub { text-align: center; color: var(--text-muted); margin: 8px 0 20px; font-size: 14px; }
   .auth-card label { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase;
-                     color: #b5bac1; margin: 14px 0 6px; }
-  .btn-primary { background: #5865f2; color: #fff; width: 100%; padding: 11px; border-radius: 4px;
+                     color: var(--text-muted); margin: 14px 0 6px; }
+  .btn-primary { background: var(--accent); color: #fff; width: 100%; padding: 11px; border-radius: 4px;
                  font-weight: 600; margin-top: 20px; }
-  .btn-primary:hover { background: #4752c4; }
-  .auth-switch { margin-top: 14px; font-size: 14px; color: #b5bac1; }
-  .auth-switch button { color: #00a8fc; }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .auth-switch { margin-top: 14px; font-size: 14px; color: var(--text-muted); }
+  .auth-switch button { color: var(--link); }
   .auth-switch button:hover { text-decoration: underline; }
   .error { background: #f23f43; color: #fff; border-radius: 4px; padding: 10px; font-size: 14px; margin-top: 14px; }
 
   /* --- Mise en page principale, façon première capture --- */
   #app { display: flex; height: 100vh; }
-  #rail { width: 72px; background: #1e1f22; display: flex; flex-direction: column; align-items: center;
+  #rail { width: 72px; background: var(--bg-rail); display: flex; flex-direction: column; align-items: center;
           padding: 12px 0; gap: 8px; overflow-y: auto; flex: none; }
-  .rail-btn { width: 48px; height: 48px; border-radius: 50%; background: #313338; color: #dbdee1;
+  .rail-btn { width: 48px; height: 48px; border-radius: 50%; background: var(--bg-main); color: var(--text); overflow: hidden; padding: 0;
               font-size: 18px; font-weight: 700; display: flex; align-items: center; justify-content: center;
               transition: border-radius .15s, background .15s; flex: none; }
-  .rail-btn:hover, .rail-btn.active { border-radius: 16px; background: #5865f2; color: #fff; }
+  .rail-btn:hover, .rail-btn.active { border-radius: 16px; background: var(--accent); color: #fff; }
   .rail-btn.add { color: #23a55a; font-size: 26px; font-weight: 400; }
   .rail-btn.add:hover { background: #23a55a; color: #fff; }
-  .rail-sep { width: 32px; height: 2px; background: #35363c; border-radius: 1px; flex: none; }
+  .rail-sep { width: 32px; height: 2px; background: var(--bg-hover); border-radius: 1px; flex: none; }
 
-  #sidebar { width: 240px; background: #2b2d31; display: flex; flex-direction: column; flex: none; }
+  #sidebar { width: 240px; background: var(--bg-sidebar); display: flex; flex-direction: column; flex: none; }
   #sidebar .search { padding: 10px; box-shadow: 0 1px 0 rgba(0,0,0,.3); }
   #sidebar .search input { padding: 6px 8px; font-size: 13px; }
   #sidebar nav { padding: 8px; flex: 1; overflow-y: auto; }
   .nav-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
-              padding: 8px; border-radius: 4px; color: #949ba4; font-weight: 600; }
-  .nav-item:hover, .nav-item.active { background: #35373c; color: #fff; }
+              padding: 8px; border-radius: 4px; color: var(--text-faint); font-weight: 600; }
+  .nav-item:hover, .nav-item.active { background: var(--bg-hover); color: var(--text-strong); }
   .section-title { display: flex; justify-content: space-between; align-items: center;
-                   font-size: 12px; font-weight: 700; text-transform: uppercase; color: #949ba4;
+                   font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--text-faint);
                    padding: 16px 8px 4px; }
-  .section-title button { color: #949ba4; font-size: 18px; line-height: 1; }
-  .section-title button:hover { color: #fff; }
+  .section-title button { color: var(--text-faint); font-size: 18px; line-height: 1; }
+  .section-title button:hover { color: var(--text-strong); }
   .channel { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left;
-             padding: 6px 8px; border-radius: 4px; color: #949ba4; font-weight: 600; }
-  .channel:hover, .channel.active { background: #35373c; color: #fff; }
+             padding: 6px 8px; border-radius: 4px; color: var(--text-faint); font-weight: 600; }
+  .channel:hover, .channel.active { background: var(--bg-hover); color: var(--text-strong); }
   .channel .hash { font-size: 18px; color: #80848e; }
   .voice-member { display: flex; align-items: center; gap: 8px; padding: 3px 8px 3px 28px;
-                  font-size: 14px; color: #b5bac1; }
-  #profile-bar { background: #232428; padding: 8px; display: flex; align-items: center; gap: 8px; }
+                  font-size: 14px; color: var(--text-muted); }
+  #profile-bar { background: var(--bg-panel); padding: 8px; display: flex; align-items: center; gap: 8px; }
   #profile-bar .who { flex: 1; min-width: 0; }
-  #profile-bar .who b { display: block; color: #fff; font-size: 14px; white-space: nowrap;
+  #profile-bar .who b { display: block; color: var(--text-strong); font-size: 14px; white-space: nowrap;
                         overflow: hidden; text-overflow: ellipsis; }
-  #profile-bar .who span { font-size: 12px; color: #b5bac1; }
-  .icon-btn { width: 32px; height: 32px; border-radius: 4px; font-size: 17px; color: #b5bac1; flex: none; }
-  .icon-btn:hover { background: #3d3e45; color: #fff; }
+  #profile-bar .who span { font-size: 12px; color: var(--text-muted); }
+  .icon-btn { width: 32px; height: 32px; border-radius: 4px; font-size: 17px; color: var(--text-muted); flex: none; }
+  .icon-btn:hover { background: var(--bg-active); color: var(--text-strong); }
   .icon-btn.off { color: #f23f43; }
 
-  .avatar { width: 40px; height: 40px; border-radius: 50%; background: #5865f2; color: #fff; flex: none;
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: #fff; flex: none;
             display: flex; align-items: center; justify-content: center; font-weight: 700; overflow: hidden; position: relative; }
   .avatar img { width: 100%; height: 100%; object-fit: cover; }
   .avatar.small { width: 32px; height: 32px; font-size: 13px; }
   .dot { position: absolute; right: -1px; bottom: -1px; width: 13px; height: 13px; border-radius: 50%;
-         border: 3px solid #2b2d31; background: #80848e; }
+         border: 3px solid var(--bg-sidebar); background: #80848e; }
   .dot.on { background: #23a55a; }
 
-  #main { flex: 1; background: #313338; display: flex; flex-direction: column; min-width: 0; }
+  #main { flex: 1; background: var(--bg-main); display: flex; flex-direction: column; min-width: 0; }
   #topbar { height: 48px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 14px;
             box-shadow: 0 1px 0 rgba(0,0,0,.3); flex-wrap: wrap; }
-  #topbar .title { font-weight: 700; color: #fff; display: flex; gap: 8px; align-items: center; }
-  .tab { padding: 3px 9px; border-radius: 4px; color: #b5bac1; font-weight: 600; }
-  .tab:hover { background: #35373c; color: #fff; }
-  .tab.active { background: #43444b; color: #fff; }
+  #topbar .title { font-weight: 700; color: var(--text-strong); display: flex; gap: 8px; align-items: center; }
+  .tab { padding: 3px 9px; border-radius: 4px; color: var(--text-muted); font-weight: 600; }
+  .tab:hover { background: var(--bg-hover); color: var(--text-strong); }
+  .tab.active { background: var(--bg-active); color: var(--text-strong); }
   .tab.add { background: #248046; color: #fff; }
   .tab.add.active { background: transparent; color: #2dc770; }
   #content { flex: 1; display: flex; min-height: 0; }
   #center { flex: 1; overflow-y: auto; padding: 18px; min-width: 0; }
-  #right { width: 360px; flex: none; border-left: 1px solid #3f4147; padding: 18px; overflow-y: auto; }
-  #right h2 { font-size: 20px; color: #fff; margin-bottom: 14px; }
-  .friend-row { display: flex; align-items: center; gap: 12px; padding: 10px 8px; border-top: 1px solid #3f4147;
+  #right { width: 360px; flex: none; border-left: 1px solid var(--border); padding: 18px; overflow-y: auto; }
+  #right h2 { font-size: 20px; color: var(--text-strong); margin-bottom: 14px; }
+  .friend-row { display: flex; align-items: center; gap: 12px; padding: 10px 8px; border-top: 1px solid var(--border);
                 border-radius: 6px; width: 100%; text-align: left; }
-  .friend-row:hover { background: #393b41; }
+  .friend-row:hover { background: var(--bg-hover); }
   .friend-row .who { flex: 1; min-width: 0; }
-  .friend-row .who b { color: #fff; }
-  .friend-row .who span { display: block; font-size: 13px; color: #b5bac1; }
+  .friend-row .who b { color: var(--text-strong); }
+  .friend-row .who span { display: block; font-size: 13px; color: var(--text-muted); }
   .row-actions { display: flex; gap: 8px; }
-  .round-btn { width: 36px; height: 36px; border-radius: 50%; background: #2b2d31; font-size: 16px; color: #b5bac1; }
-  .round-btn:hover { color: #fff; }
+  .round-btn { width: 36px; height: 36px; border-radius: 50%; background: var(--bg-sidebar); font-size: 16px; color: var(--text-muted); }
+  .round-btn:hover { color: var(--text-strong); }
   .round-btn.accept:hover { color: #23a55a; }
   .round-btn.decline:hover { color: #f23f43; }
-  .empty { color: #949ba4; padding: 24px 4px; }
-  .add-friend input { background: #1e1f22; }
+  .empty { color: var(--text-faint); padding: 24px 4px; }
+  .add-friend input { background: var(--bg-input); }
   .add-friend .row { display: flex; gap: 10px; margin-top: 12px; }
-  .add-friend .row button { background: #5865f2; color: #fff; padding: 0 18px; border-radius: 4px; font-weight: 600; flex: none; }
+  .add-friend .row button { background: var(--accent); color: #fff; padding: 0 18px; border-radius: 4px; font-weight: 600; flex: none; }
   .notice { margin-top: 12px; font-size: 14px; }
   .notice.ok { color: #2dc770; } .notice.err { color: #f23f43; }
 
   #chat { flex: 1; display: flex; flex-direction: column; min-height: 0; }
   #messages { flex: 1; overflow-y: auto; padding: 18px; }
   .msg { display: flex; gap: 14px; padding: 6px 0; }
-  .msg .body b { color: #fff; margin-right: 8px; }
-  .msg .body time { font-size: 12px; color: #949ba4; }
+  .msg .body b { color: var(--text-strong); margin-right: 8px; }
+  .msg .body time { font-size: 12px; color: var(--text-faint); }
   .msg .body p { white-space: pre-wrap; word-break: break-word; }
   #composer { padding: 0 16px 22px; }
-  #composer input { background: #383a40; border: 0; padding: 13px; }
-  #voice-panel { margin: 10px; background: #232428; border-radius: 8px; padding: 12px; }
+  #composer input { background: var(--bg-composer); border: 0; padding: 13px; }
+  #voice-panel { margin: 10px; background: var(--bg-panel); border-radius: 8px; padding: 12px; }
   #voice-panel .status { color: #23a55a; font-weight: 700; font-size: 14px; }
-  #voice-panel .where { font-size: 12px; color: #b5bac1; margin: 2px 0 10px; }
+  #voice-panel .where { font-size: 12px; color: var(--text-muted); margin: 2px 0 10px; }
   #voice-panel .controls { display: flex; gap: 8px; }
-  #voice-panel .controls button { flex: 1; background: #2b2d31; border-radius: 4px; padding: 8px; font-size: 16px; }
+  #voice-panel .controls button { flex: 1; background: var(--bg-sidebar); border-radius: 4px; padding: 8px; font-size: 16px; }
   #voice-panel .controls button.hangup { background: #da373c; color: #fff; }
 
   /* --- Fenêtres modales --- */
   .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: flex;
                     align-items: center; justify-content: center; z-index: 50; padding: 16px; }
-  .modal { background: #313338; border-radius: 8px; width: 100%; max-width: 440px; max-height: 92vh; overflow-y: auto; }
+  .modal { background: var(--bg-modal); border-radius: 8px; width: 100%; max-width: 440px; max-height: 92vh; overflow-y: auto; }
   .modal header { display: flex; justify-content: space-between; align-items: center; padding: 16px 16px 0; }
-  .modal header h2 { font-size: 18px; color: #fff; }
+  .modal header h2 { font-size: 18px; color: var(--text-strong); }
   .modal .body { padding: 16px; }
   .modal label { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase;
-                 color: #b5bac1; margin: 12px 0 6px; }
-  .modal footer { background: #2b2d31; padding: 14px 16px; display: flex; justify-content: flex-end;
+                 color: var(--text-muted); margin: 12px 0 6px; }
+  .modal footer { background: var(--bg-sidebar); padding: 14px 16px; display: flex; justify-content: flex-end;
                   gap: 10px; border-radius: 0 0 8px 8px; align-items: center; }
   .btn { padding: 10px 18px; border-radius: 4px; font-weight: 600; }
-  .btn.blue { background: #5865f2; color: #fff; }
-  .btn.blue:hover { background: #4752c4; }
-  .btn.ghost { color: #dbdee1; }
+  .btn.blue { background: var(--accent); color: #fff; }
+  .btn.blue:hover { background: var(--accent-hover); }
+  .btn.ghost { color: var(--text); }
   .btn.ghost:hover { text-decoration: underline; }
   .btn.danger { background: #da373c; color: #fff; }
   .invite-code { display: flex; gap: 10px; margin-top: 8px; }
-  .invite-code code { flex: 1; background: #1e1f22; border-radius: 4px; padding: 10px; font-size: 16px; color: #fff; }
+  .invite-code code { flex: 1; background: var(--bg-input); border-radius: 4px; padding: 10px; font-size: 16px; color: var(--text-strong); }
 
   /* Recadrage de la photo de profil, façon troisième capture */
-  #crop-stage { position: relative; height: 320px; background: #232428; border-radius: 6px;
+  #crop-stage { position: relative; height: 320px; background: var(--bg-panel); border-radius: 6px;
                 overflow: hidden; touch-action: none; cursor: grab; }
   #crop-stage:active { cursor: grabbing; }
   #crop-img { position: absolute; user-select: none; -webkit-user-drag: none; }
   #crop-circle { position: absolute; left: 50%; top: 50%; width: 260px; height: 260px;
                  transform: translate(-50%,-50%); border-radius: 50%; border: 3px solid #fff;
                  box-shadow: 0 0 0 9999px rgba(0,0,0,.55); pointer-events: none; }
-  .crop-zoom { display: flex; align-items: center; gap: 12px; margin-top: 16px; color: #b5bac1; }
-  .crop-zoom input[type=range] { flex: 1; accent-color: #5865f2; padding: 0; border: 0; background: none; }
+  .crop-zoom { display: flex; align-items: center; gap: 12px; margin-top: 16px; color: var(--text-muted); }
+  .crop-zoom input[type=range] { flex: 1; accent-color: var(--accent); padding: 0; border: 0; background: none; }
   .profile-preview { display: flex; align-items: center; gap: 14px; }
   .profile-preview .avatar { width: 72px; height: 72px; font-size: 26px; }
 
+  .rail-btn img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .rail-btn img.logo { object-fit: contain; padding: 5px; }
+  .auth-logo { width: 88px; height: 88px; object-fit: contain; display: block; margin: 0 auto 10px; }
+  .crown { width: 22px; height: 17px; object-fit: contain; vertical-align: -3px; margin-left: 5px; }
+  #profile-bar.has-banner .who b, #profile-bar.has-banner .who span,
+  #profile-bar.has-banner .icon-btn { color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+  .server-banner { height: 92px; border-radius: 8px; margin: 8px 8px 2px; position: relative;
+                   background: var(--accent); background-size: cover; background-position: center; }
+  .server-banner .server-banner-name { position: absolute; left: 10px; bottom: 8px; color: #fff;
+                   font-weight: 800; text-shadow: 0 1px 4px rgba(0,0,0,.85); }
+  .server-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px 2px; }
+  .server-head b { color: var(--text-strong); flex: 1; min-width: 0; overflow: hidden;
+                   text-overflow: ellipsis; white-space: nowrap; }
+  .preview-card { border-radius: 8px; overflow: hidden; background: var(--bg-panel);
+                  border: 1px solid var(--border); margin-bottom: 6px; }
+  .preview-banner { height: 96px; background: linear-gradient(135deg, var(--accent), #eb459e);
+                    background-size: cover; background-position: center; }
+  .preview-body { padding: 0 14px 14px; }
+  .preview-body .avatar, .preview-body .server-icon-big { margin-top: -32px; border: 5px solid var(--bg-panel); }
+  .server-icon-big { width: 72px; height: 72px; border-radius: 50%; background: var(--accent);
+                     color: #fff; display: flex; align-items: center; justify-content: center;
+                     font-size: 28px; font-weight: 800; overflow: hidden; }
+  .server-icon-big img { width: 100%; height: 100%; object-fit: cover; }
+  .theme-options { display: flex; flex-wrap: wrap; gap: 8px; }
+  .theme-option { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 6px;
+                  background: var(--bg-sidebar); color: var(--text); font-weight: 600;
+                  border: 2px solid transparent; }
+  .theme-option.selected { border-color: var(--accent); color: var(--text-strong); }
+  .theme-swatch { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border); flex: none; }
+  .color-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+  .color-row input[type=color] { width: 54px; height: 38px; padding: 2px; flex: none; cursor: pointer; }
+  .banner-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .banner-actions .btn { padding: 8px 13px; }
+  .preset-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .preset { width: 64px; height: 40px; border-radius: 6px; border: 2px solid transparent; padding: 0; }
+  .preset:hover { border-color: var(--text-strong); }
+  .danger-zone { border: 1px solid #da373c; border-radius: 8px; padding: 14px; margin-top: 20px; }
+  .modal.wide { max-width: 620px; }
+  #crop-rect { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+               border: 3px solid #fff; border-radius: 6px;
+               box-shadow: 0 0 0 9999px rgba(0,0,0,.55); pointer-events: none; }
   .mobile-only { display: none; }
   .mobile-back { display: none; }
   @media (max-width: 900px) { #right { display: none; } }
@@ -176,12 +249,12 @@
     #sidebar nav { padding: 4px 10px 12px; }
     .mobile-only { display: block; }
     .mobile-head { padding: 16px 16px 4px; }
-    .mobile-head h1 { font-size: 28px; color: #fff; }
+    .mobile-head h1 { font-size: 28px; color: var(--text-strong); }
     .mobile-actions { display: flex; gap: 8px; margin-top: 14px; }
-    .mobile-actions button { background: #383a40; border-radius: 10px; padding: 11px 14px;
-                             font-weight: 600; color: #dbdee1; }
+    .mobile-actions button { background: var(--bg-composer); border-radius: 10px; padding: 11px 14px;
+                             font-weight: 600; color: var(--text); }
     .mobile-actions .grow { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; }
-    .mobile-actions .plus { background: #5865f2; color: #fff; font-size: 18px; line-height: 1; }
+    .mobile-actions .plus { background: var(--accent); color: #fff; font-size: 18px; line-height: 1; }
     .mobile-tabs { display: flex; gap: 6px; padding: 12px 16px 4px; overflow-x: auto; }
     .mobile-tabs .tab { flex: none; padding: 7px 12px; border-radius: 8px; }
     .nav-item { padding: 11px 10px; border-radius: 10px; font-size: 16px; }
@@ -197,7 +270,7 @@
     #topbar .title { flex: none; font-size: 17px; }
     #topbar .tab { flex: none; padding: 7px 12px; border-radius: 8px; }
     .mobile-back { display: inline-flex; align-items: center; justify-content: center;
-                   font-size: 28px; line-height: 1; color: #dbdee1; padding: 2px 8px 6px 2px; flex: none; }
+                   font-size: 28px; line-height: 1; color: var(--text); padding: 2px 8px 6px 2px; flex: none; }
     #center { padding: 16px 14px; }
     .friend-row { padding: 12px 6px; }
     .friend-row .who b { font-size: 16px; }
@@ -216,6 +289,7 @@
 <!-- Connexion / création de compte -->
 <section id="auth">
   <form class="auth-card" id="auth-form">
+    <img class="auth-logo" id="auth-logo" alt="Lust">
     <h1 id="auth-title">Créer un compte</h1>
     <p class="sub" id="auth-sub">Bienvenue sur Lust. Rejoins tes amis et tes serveurs.</p>
     <div id="register-fields">
@@ -270,6 +344,13 @@ const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// Logo Lust (les deux cœurs) et couronne du créateur de serveur,
+// fournis par Timeo, intégrés directement dans la page.
+const LUST_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAlsAAAJpCAYAAACad/fXAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAABzCSURBVHhe7dZbcuPIdkBRT9ZD8Ew8Ds/Do7JDbKqa2gmx+ABAPNaK2D/3dkkkkDp5/uM/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgLf83wuxrD7vRwMANqAX9Fzxuj7LuQIAVtJLeOl4TJ/bkgEAC+iFu3aM+ow+EQDwhl6sW4jxmWwhAOBJvUz/2n//5389XX/GE51Rn8FD9Zk/Un/GgwEAD+gF+mu9oOeov+OBzqDf+W59pnPU3/GXAIBf9NKcrBfxUvX33unI+l0n67Nbqv7eOwEA0ctyqBfvWvVz3OlI+t0m67Naq36OOwHA6fVyHOpF+6n6uX7pCPqdhvpsPlU/1y8BwGn1UvxRL9at1M850Z71u3gnALBTvQx3cal/18870R71O3gnALBTvQR3danf1s8+0R70M3sfALBjvfx2eanf1u8x0Zb1s57hnQDAYfXS2/2l/l2/z0Rb1M94pncCAIfUC+8Ql/p3/V4TbU0/35neCQAcTi+7Q13qt/U7bvSS7+c67Dvp99vguwCAt/WSO+Slflu/68Yu+X6ew7+Tfs8NvQsAeFsvt8Nf7N/1+27kgu9nOcX76Hfd0PsAgLf1Yjv8xX5bv/eHL/h+hlO9j37nD78LAJhFL7XTXOzf9bt/8JLv7/Y+PvcuAGA2vdCGy+8M9Rl84JLv7/Q+pgOAXelFdtrL/as+hxUv+f4u72LiWazwHgBgVr3ETn25f9fnsdIl39/lXXzuXQDAbHqBDZfdWetzWfiS7+/wLm7qc1nwPQDArHp5ueBTn81CF31/tveQ+mwWeg8AMLteXMMld/b6fBa65PuzvYuJ+nwWeA8AMKteWi74X+ozmvmi78/0Hn6pz2jm9wAAs+uFNVxu+rc+q5ku+v4s7+Ev9VnN8A4AYDG9sIaLTf/WZzXTRd+f5T38pT6rmd4DAMyuF9VwqWmsz+zNi74/w3t4sD6zN94BACymF9VwoWm6Prc3Lvr+jOF3abo+tzfeAQAsopeUi/6J+txevOz7b72DJ+pze/EdAMBiekENl5nu1+f3wkXffzv8Dt2vz++FdwAAi+kFNVxkul+f35OXff+Nd/BCfX5PPH8AWFwvqOEi09/rM3zwwu9/6/m/WJ/hg88fABbXi2m4xPRYfY4PXvb9b72DN+pzfOD5A8DiejENF5ger8/ygcu+/+3wM/V4fZYPPH8AWFwvpuEC0+P1Wf7lwu9/4/m/WZ/lnWcPAKvopeSyn6E+zzsXfv+b4Wfp+fpM7zx/AFhcL6Th4tLz9Zn+cuH3//P8Z6rPdOLZA8BqeiENF5deq8914sLv/zf8DL1Wn+vEsweA1fRCGi4uvVafay79/m+e/Yz1ud48dwBYXS+k4eLS6/XZ3lz6/d+Gf6vX67O9ee4AsKpeRi79meuzvVf/rd6rz/caAKyqF9FwYen9+oyn6r/R+/UZXwOAVfUiGi4svV+f8VT9N3q/PuNrALCqXkTDhaX36zOeqv9G79dnfA0AVtWLaLiwNE99zp758vU5XwOAVfUiGi4szVOfs2e+fH3O1wBgVb2IhgtL89Vn7ZkvW5+zZQuAT+hFNFxYmq8+a8972fqsLVsAfEIvouHC0nz1WXvey9ZnbdkCYG29hIbLSsvkWa9Xz7iFC4A19QIaLipp7/WMW7YAWFMvoOGikvZez7hlC4A19QIaLipp7/WMW7YAWFMvoOGikvZez7hlC4A19QIaLipp7/WMW7YAWFMvoOGikvZez7hlC4C1WbZ06HrGLVsArK2X0HBZSXuu59uyBcDaegkNl5W013q2LVoAfEIvouHCkvZaz7ZlC4BP6EU0XFjSXuvZtmwB8Am9iIYLS9prPduWLQA+oRfRcGFJe61n27IFwCf0IhouLGmv9WxbtgD4hF5Ew4Ul7bWebcsWAJ/Qi2i4sKS91rNt2QLgE3oRDReWtNd6ti1bAHxCLyILlw5Tz7VlC4BP6WU0XFrS3uqZtmgB8Em9kIaLS9pbPdOWLQA+qRfScHFJe6tn2rIFwCf1QhouLmlv9UxbtgD4pF5Iw8Ul7a2eacsWAJ/UC8nCpd3X82zZAuDTeikNl5e0l3qWLVoAbEEvpuECk/ZSz7JlC4At6MU0XGBSz8hv9d+tXT/PNfan7/BeAJvXwTVcYDpPPQtz1t+1RP2d19iuvqs5A9iUDqnhEtMx63tfu36ed+rPvolt6HtZO4CP6lAaLjIdp77rrdTP+Wz9edf4rL6PrQSwug6i4SLTvuv73Xr9/I/Un3GNz+h72HIAq+jwGS4y7bO+11f7v//534frv32nfp979d9eYz199i/XM3Wv/ts3AlhcB89wmWk/9V0+Wi+yOevveqZ+v9b//iaW12f+cD0jc9bf9UQAi+nAGS40bb++w0fqJbVW/RyP1O/7l+/Nsvq8/1rPwFr1czwYwOw6aIYLTduu7+9evYw+XT/f33rwu7OMPue79V1/un6+BwKYTQfMpV5q2l59Z7/VS2er9XPf6y/PgHn1+f5a3+lW6+e+E8BsOmCGi13bqe/qt3rB7KV+jydjXn2+k/Ud7qV+jzsBvK2DZbjgtY36nqbqhbLX+r0ejHn0uU7Wd7bX+r1+CeAtHSqXetHrs/X9TNVL5Aj1O/4l3tdnOtR3dJT6PScCeEuHynDZ6zP1vUzVS+OI9Tv/Eq/rsxzqOzli/c6/BPCSDpPh0tf69Z20XhRHr9//l3hen+FQ38XR6/efCOBpHSSXevlrvfouWi+HM9VnMRGP67Nzzq71WUwE8LQOkmEB0Dr1PbReCmesz+SXuK/P60d95mesz2QigKd0iAxLgJav7+C2XgRyGb6oz8g5+0t9Rs4Y8KoOkEtdBrRcffa3dfjr3/qsJuJffTbO2YP1WTljwKs6QIaFQMvU535bh77G+swmYnwmztmT9Zk5Y8ArOjyGpUDz12d+W4e97tfnl86sz8I5e7E+O2cMeFYHx6UuB5qvPuvbOuT1WH2O6Yz6DJyxN+tzdMaAZ3VwDAuC5qnP+bYOdz1Xn2c6k353Z2ym+jxPfMaAF3RoXOqioPfq872tQ12v1eeazqDf2RmbuT7XE54x4A0dGsOyoPfq8/2uw1zv1eebjqzf1RlbqD7fk5wvYAYdGpe6MOi1+ly/6xDXPPU5pyPqd3TGFq7P+eDnC5hRh8awNOj5+ky/6/DWvPV5pyPpd3PGVqrP+6DnC5hZB8awOOi5+jxv6+DW/PWZpyPod3K+VqzP/IDnC1hAh8WlLhB6vD7L7zq0tVx99mnP+l2crw/UZ3+QswUsrANjWCD0WH2O33VYa/n6DtJe9Xs4Xx+q7+AAZwtYWIfFpS4Sul+f33cd0lqvvoub9qjfwfn6cH0XOz9fwAo6LIZlQvfr8/uuA1rr1vdx0570sztbG6jvY6dnC1hRh8WlLhSars/tuw5nfaa+l5v2oJ/Z+dpQfSc7O1vAB3RYDEuFputzcxFuq76btGX9rM7XBuu72cnZAj6kg+JSFwv9rM/ruw5kfba+n5u2rJ/V2dpgfT87OVvAB3VYDMuF/q3P6rsOY22jvqebtqif0dnacH1PGz9bwId1UFzqkqF/6nP6roNY26nv6qYt6WdzrnZQ39cGzxWwIR0Ww5Ihi9ae6zu7aSv6uZytHdT3tcFzBWxIB8WlLhtnr8/nuw5gba++s5u2oJ/JudpRfW8bOlfABnVYDMvGmeuzcSHur767mz6pn8W52ll9dxs5V8BGdVBc6tJx1vpcvuvg1bbr+7vpE/oZnKmd1nf4wTMF7ECHxbB0nLE+E5fifus7vOkT+hmcq53Wd/jhcwVsXAfFpS4fZ6vP47sOXO2jvseb1tTf7UztvL7LD5wpYEc6LC51ATlTfRYuxf3X93nTGvo7nakD1Pe54nkCdqjD4lIXkLPU5/BdB632Vd/nTWvo73SmDlLf6YpnCtihDotLXUTOUJ+BS/E49b3etKT+LmfqQPW9rnCegJ3rwLjUZeTo9fu7GI9V3+0Kl2N/1/CZtN/6blc6U8COdVhc6jJy5Prdv+uA1X7ru71pCf0dztMB6/td8DwBB9GBcalLyVHr93YxHrO+4wUvx/6O4bNo//UdL3iegAPp0BiWkiPW7+xyPG59xzfNqT/beTpofccLnSfgYDowLnU5OVr9vl91qOo49V3fNIf+TOfp4PVdz3iWgAPr0LjUBeVI9bu6HI9d3/VNc+jPdJ4OXt/1jGcJOLAOjUtdUI5Sv+d3Hag6Vn3fN72jP8tZOkF93zOdJeAEOjQudVE5Qv2OX3WY6pj1vc9wQfZnDb9Tx6zvfYazBJxEB8elLit7r9/PBXme+t5vekV/hrN0ovre3zhHwMl0cPypC8ue63f7qoNUx63v/tor+jOG36Xj1nf/xjkCTqjD41IXlr3W7/VdB6mOW9/9Tc/ov3WOTljf/wvnCDixDo9LXVz2WL+TC/Kc9Qy8cEn23w6/Q8evZ+CFcwScXAfIpS4ve6vfxyV5znoGbnpE/41zdNJ6Bp44QwAXHSB/6gKzp/pdvuoA1TnqObj2iP4b5+ik9Qw8eY4ALjpALnWB2Uv9Hl91eOo89SzcdE//W+fo5PUsPHCGAAYdIpe6yOyhfgeX5LnrWbjpnv63ztHJ61l44AwBTOogudRlZuv187sk1fNw02/63w0/U+eq5+Ev5wfgVx0kf+pCs+X62b/q4NS56nm4aUr/G2dIw3m4c34A/qrD5E9darZaP/dXHZw6Xz0T16b0vxl+ls5Xz8Sd8wPwkA6US11qtlg/83cdnDpfPRM3/fXs92fpnPVcTJwfgKd0oFzqcrO1+nldlLqtZ2Pisuz/N/wMnbeejYnzA/C0DpVLXXC2VD+ry1K39Wzc9Ot578/QeevZuDk7AC/rUPlTl5yt1M/5VQemzl3Px7XJ895/q3PX83FzdgDe0sHypy46W6if8asOTJ27no9rk2e9/1bnrufj5uwAvK3D5U9ddj5dP99XHZg6dz0f9+q/1bnr+bgGMJsOmD914flk/WxfdWBKPSNT9d9IX/WcXAOYTQfMn7r0fKp+rg5K6auek6n6b6Svek6uAcyqQ+ZPXXzWrp/nqw5K6bueFedGj9Szcg1gdh00l7r8rF0/j0tT9+pZcW70SD0r1wAW0WFzqQvQmvWzuDR1r54V50aP1LNyDWAxHTiXugStVT+HS1N/q+fFmdHf6nm5BrCYDpw/dRFao36Grzoopdt6XpwZ/a2el2sAi+rQ+VOXoaXr7/+qg1JqzoueqTPmGsDiOnh+1KVoqfp7v+qglKR36oy5BrCKDp8fdTFaov7OrzooJemdOmOuAaymA+hHXY7mrr/vqw5KSXqnzphrAKvqEPpRF6Q56+/6qoNSkt6pM+YawOo6iH7UJWmu+nu+6qCUpHfqjLkG8BEdRj/qojRH/R1fdVBK0jt1xlwD+JgOpB91WXq3/vyvOigl6Z06Y64BfFwH05+6ML1Tf/ZXHZSS9E6dMdcANqHD6U9dml6tP/erDkpJeqfOmGsAm9EB9aMuT8/Wn/dVB6UkvVNnzDWATemQ+lEXqGfqz/qqg1KS3qkz5hrA5nRQ/ahL1KP153zVQSlJ79QZcw1gkzqsftRF6pH6M77qoJSkd+qMuQawWR1YP+oy9bf677/qoJSkd+qMuQaweR1cP+pS9Vv9d191UErSO3XGXAPYhQ6vH3Wxmqr/5qsOSkl6p86YawC70QH2oy5Xrf/9Vx2UkvROnTHXAHalQ2yoS5ZlS9JadcZcA9ilDrMfddGybElao86YawC71YH2I8uWpLXrjLkGsGsdakOWLUlr1RlzDeAQOtx+ZNmStEadMdcADqMD7q91UErSO3XGXAM4lA65v9ZhKUmv1vlyDeCQOux+rcNSkl6ps8WiBZxBh95kHZiS9EqdLZYt4Ew6/Cxbkmavs8WyBZxNB6BlS9KsdbZYtoCz6iAcBqYkvVJni2ULOKsOwmFgStIrdbZYtoAz6zAchqYkPVvnimULOLMOw2FoStIzdaZYtICz60AcBqckPVNnimULOLsOxGFwStIzdaZYtoCz60AcBqckPVNnimULOLsOxGFwStIzdaZYtgDGoTgMT0l6pM4SyxbAPzoUhwEqSY/UWWLRAvhHB+MwQCXpkTpLLFsA/+hgHAaoJD1SZ4llC+AfHYwWLkkv1Tli2QL4V4fjMEQl6V6dIRYtgJ86IIdBKkn36gyxbAH81AE5DFJJuldniGUL4KcOyGGQStK9OkMsWwCjDslhmErSVJ0dli2AaR2Sw0CVpKk6OyxaANM6KIeBKklTdXZYtgCmdVAOA1WSpurssGwB/K7DchiqknRbZ4ZlC+C+DsthsErSbZ0ZFi2A+zowh8EqSbd1Zli2AO7rwLRwSfq1zgrLFsBjOjSHAStJX3VWWLQAHtPBOQxYSfqqs8KyBfCYDs5hwErSV50Vli2Ax3V4DkNW0rnrjLBsATynw3MYtJLOXWeERQvgOR2gw6CVdO46IyxbAM/pALVwSfpTZ4NlC+A1HaLDwJV0zjobLFoAr+kgHQaupHPW2WDZAnhNB6mFS9IwEyxbAO/pMB0Gr6Rz1Zlg0QJ4TwfqMHglnavOBMsWwPs6VIfhK+kcdRZYtgDm0aE6DGBJ56izwKIFMI8OVguXdNI6ByxbAPPpcB2GsKRj1xlg2QKYV4frMIglHbvOAIsWwLw6YC1c0snq379lC2B+HbLDMJZ0zPq3b9ECWEYH7TCQJR2z/u1btgCW0UFr4ZJOUP/mLVsAy+qwHQazpGPVv3mLFsCyOnAtXNKB69+6ZQtgHR26w4CWdIz6t27RAlhHB6+FSzpo/Tu3bAGsp8N3GNKS9l3/xi1bAOvq8B0GtaR9179xixbAujqALVzSgerftmUL4DM6hIeBLWmf9W/bogXwGR3EFi7pAPVv2rIF8FkdxsPglrSv+jdt0QL4rA5kC5e08/r3bNkC+LwO5WF4S9pH/Vu2bAFsQ4fyMMAl7aP+LVu0ALahg9nCJe2w/g1btgC2pcN5GOSStl3/hi1aANvSAW3hknZU/3YtWwDb1CE9DHRJ26x/uxYtgG3qoLZwSTuof7OWLYBt67AeBrukbdW/WYsWwLZ1YFu4pA3Xv1XLFsA+dGgPA17SNurfqkULYB86uC1c0gbr36hlC2BfOrwtXNLG6t+nRQtgXzrALVvShurfpmULYJ86xC1c0kbq36VFC2CfOsgtW9IG6t+kZQtg3zrMLVzSB+vfokUL4Bg61IcLQNI69W/RsgVwDB3qFi7pA/Vv0KIFcCwd7sNFIGnZ+jdo2QI4lg53C5e0Yv3bs2gBHFOH/HAhSFqm/u1ZtACOqYPewiWtUP/mLFsAx9Zhb+GSFqx/axYtgOPrwLdsSQvWvzXLFsA5dOhbuKQF6t+YRQvgXDr8LVzSzPXvy6IFcC69ACxb0oz1b8uyBXBOvQQsXNIM9W/KogVwbr0MhotD0nP1b8qyBXBuvQwsXNIb9W/JogXAl14KFi7phfo3ZNEC4FsvBsuW9EL9G7JsAXCrl4OFS3qi/u1YtACY0kvCwiU9WP9uLFoATOlFYdmSHqh/M5YtAO7pZWHhku7UvxWLFgCP6KVh4ZIm6t+IRQuAR/XisGxJE/VvxLIFwDN6eVi4pJv6t2HRAuAVvUQsXJJFC4AZ9SKxcEmWLQBm1svEsqVT178FixYAc+ilYuHSKevfgEULgDn1crFw6VT17Fu0AJhbLxgLl05Vz71lC4Al9JKxbOkU9cxbtABYUi8bC5cOXc+6RQuANfTSsXDpkPWMW7YAWEsvHcuWDlnPuEULgDX18rFw6VD1bFu0APiEXkIWLh2inmmLFgCf0ovIwqXd17Ns2QLg03oZWbi023qGLVoAbEUvJQuXdlfPrkULgK3p5WTh0q7qubVoAbBFvaQsW9pFPbMWLQC2rJeVhUubrmfVogXA1vXCsnBps/WMWrYA2IteWhYuba6eTYsWAHvTy8vCpc3UM2nRAmCveolZuLSJeh4tWgDsWS8zy5Y+Ws+iRQuAI+ilZuHSR+oZtGgBcCS93CxcWrWePcsWAEfTy83CpdXqmbNoAXBUveQsXFq8njWLFgBH18vOwqXF6hmzaAFwFr30LFyavZ4tixYAZ9PLz8Kl2eqZsmgBcFa9BC1cerueJYsWAGfXy9DCpZfrGbJoAcA/eilauPR0PTsWLQD4qZejhUsP1zNj0QKAab0kLVz6az0rFi0AuK+XpYVLv9YzYtECgMf00rRwaahnw6IFAM/p5Wnh0p96JixaAPCaXqIWLg1nwaIFAO/pZWrhOnE9AxYtAJhHL1UL1wnru7doAcC8erlauE5U37lFCwCW0UvWwnWC+q4tWgCwrF62Fq4D13ds0QKAdfTStXAdsL5bixYArKuXr6XrQPV9WrQA4DN6CVu4dl7f4UQAwMp6GVu4dlrf3UQAwIf0UrZw7ay+s4kAgA3oBW3h2kF9V5YsANi2XtYWrg3Xd2TRAoB96KVt4dpgfTcWLQDYl17elq6N1HcxEQCwE73ELVwfru9gIgBgZ3qZW7g+VJ/9RADATvVSt3CtXJ/5RADAAfSCt3QtXJ/xRADAwfSyt3AtVJ/tRADAQfXSt3DNXJ/pRADAwfXyt3DNVJ/lRADAiXQRsHS9WJ/dRADASXUpsHA9WZ/ZRADAyXU5GOqCoX/qc5oIAOCiS8JQF40z12fzSwAAgy4MP+rSccb6TCYCALiry8NQF5Az1GfwSwAAD+si8aMuI0eu3/2XAACe1oXiR11Kjli/80QAAG/pcjHUBeUI9Tv+EgDAbLpo/KjLyp7rd5sIAGARXTqGurjsqX6XXwIAWFSXj6EuMXuo3+GXAABW00VkqAvNFutn/iUAgI/oUjLU5WZL9bP+EgDAx3VBGeqi88n62X4JAGBTuqwMden5RP1MvwQAsFldXIa6AK1RP8MvAQDsQpeYyboQLVF/550AAHanC81Ql6M56+/6JQCAXetyM1kXpXfqz74TAMBhdNGZrIvTM/Vn3QkA4LC6+Ax1iXqk/oxfAgA4hS5Bk3Whmqr/5k4AAKfThWiyLliWLACA53RBmsySBQDwui5L7wQAwC+6OD0TAAAP6iJ1LwAAXtTFypIFALAASxYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAvP4fMyAe5LLvevUAAAAASUVORK5CYII=';
+const CROWN = 'data:image/png;base64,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';
+document.getElementById('favicon').href = LUST_LOGO;
+document.getElementById('auth-logo').src = LUST_LOGO;
+
 let state = null;              // état renvoyé par le serveur
 let view = { kind: 'friends', tab: 'online' }; // friends | dm | server
 let mobilePane = 'list'; // téléphone : 'list' (messages) ou 'content' (discussion)
@@ -300,6 +381,91 @@ async function api(path, options = {}) {
   if (data.token) localStorage.setItem('lust_token', data.token);
   return data;
 }
+
+/* Bannière : image/GIF (data URL), « color:#rrggbb » ou
+   « gradient:#rrggbb,#rrggbb ». Renvoie une valeur CSS background. */
+function bannerBackground(desc) {
+  if (!desc || typeof desc !== 'string') return '';
+  if (/^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(desc)) {
+    return `url("${desc}") center / cover no-repeat`;
+  }
+  let m = desc.match(/^color:(#[0-9a-fA-F]{6})$/);
+  if (m) return m[1];
+  m = desc.match(/^gradient:(#[0-9a-fA-F]{6}),(#[0-9a-fA-F]{6})$/);
+  if (m) return `linear-gradient(135deg, ${m[1]}, ${m[2]})`;
+  return '';
+}
+const bannerStyle = (desc) => {
+  const bg = bannerBackground(desc);
+  return bg ? ` style="background:${bg}"` : '';
+};
+const crownHtml = (srv, userId) => (srv && userId === srv.ownerId
+  ? `<img class="crown" src="${CROWN}" alt="" title="Créateur du serveur">` : '');
+
+/* ---------------- Thèmes ---------------- */
+const THEME_LABELS = [
+  ['clair', 'Clair', 'linear-gradient(135deg,#ffffff,#e3e5e8)'],
+  ['sombre-clair', 'Sombre clair', 'linear-gradient(135deg,#313338,#1e1f22)'],
+  ['sombre', 'Sombre', 'linear-gradient(135deg,#232428,#111214)'],
+  ['eclipse', 'Éclipse', 'linear-gradient(135deg,#1a1a1a,#000000)'],
+  ['personnalise', 'Personnalisé', 'linear-gradient(135deg,#5865f2,#eb459e)'],
+];
+const hexRgb = (hex) => {
+  const m = String(hex || '').match(/^#([0-9a-fA-F]{6})$/);
+  if (!m) return [88, 101, 242];
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+const mixRgb = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const cssRgb = (rgb, alpha) => alpha === undefined
+  ? `rgb(${rgb.join(',')})` : `rgba(${rgb.join(',')},${alpha})`;
+function applyTheme(theme, color1, color2) {
+  const root = document.documentElement;
+  const valid = THEME_LABELS.some(([key]) => key === theme) ? theme : 'sombre-clair';
+  root.dataset.theme = valid;
+  const vars = ['--bg-rail','--bg-sidebar','--bg-main','--bg-panel','--bg-modal','--bg-input',
+    '--bg-hover','--bg-active','--bg-composer','--text','--text-strong','--text-muted',
+    '--text-faint','--border','--custom1','--custom2'];
+  vars.forEach((v) => root.style.removeProperty(v));
+  if (valid !== 'personnalise') return;
+  const c1 = hexRgb(color1 || '#5865f2'), c2 = hexRgb(color2 || '#eb459e');
+  const base = mixRgb(c1, c2, 0.5);
+  const lum = (0.299 * base[0] + 0.587 * base[1] + 0.114 * base[2]) / 255;
+  const dark = lum < 0.55;
+  const overlay = dark ? [0, 0, 0] : [255, 255, 255];
+  const set = (name, value) => root.style.setProperty(name, value);
+  set('--custom1', color1 || '#5865f2');
+  set('--custom2', color2 || '#eb459e');
+  set('--bg-rail', cssRgb(overlay, 0.45));
+  set('--bg-sidebar', cssRgb(overlay, 0.32));
+  set('--bg-main', cssRgb(overlay, 0.16));
+  set('--bg-panel', cssRgb(overlay, 0.5));
+  set('--bg-modal', cssRgb(mixRgb(base, overlay, 0.35)));
+  set('--bg-input', cssRgb(overlay, 0.45));
+  set('--bg-hover', cssRgb(overlay, 0.28));
+  set('--bg-active', cssRgb(overlay, 0.4));
+  set('--bg-composer', cssRgb(overlay, 0.4));
+  set('--border', cssRgb(overlay, 0.25));
+  if (dark) {
+    set('--text', '#f2f3f5'); set('--text-strong', '#ffffff');
+    set('--text-muted', '#d7d9de'); set('--text-faint', '#b5bac1');
+  } else {
+    set('--text', '#1e1f22'); set('--text-strong', '#060607');
+    set('--text-muted', '#313338'); set('--text-faint', '#4e5058');
+  }
+}
+function applyThemeFromMe(saveLocal = true) {
+  if (!state || !state.me) return;
+  const { theme, themeColor1, themeColor2 } = state.me;
+  applyTheme(theme, themeColor1, themeColor2);
+  if (saveLocal) {
+    localStorage.setItem('lust_theme', JSON.stringify({ theme, themeColor1, themeColor2 }));
+  }
+}
+try {
+  const saved = JSON.parse(localStorage.getItem('lust_theme') || 'null');
+  if (saved) applyTheme(saved.theme, saved.themeColor1, saved.themeColor2);
+} catch { /* thème par défaut */ }
 
 function avatarHtml(user, small = false, dot = false) {
   const inner = user && user.avatar
@@ -343,6 +509,7 @@ $('#auth-form').addEventListener('submit', async (e) => {
 });
 
 function enterApp() {
+  applyThemeFromMe();
   $('#auth').classList.add('hidden');
   $('#app').classList.remove('hidden');
   render();
@@ -365,11 +532,13 @@ function render() {
 function renderRail() {
   const rail = $('#rail');
   rail.innerHTML = `
-    <button class="rail-btn ${view.kind !== 'server' ? 'active' : ''}" id="rail-home" title="Amis">💬</button>
+    <button class="rail-btn ${view.kind !== 'server' ? 'active' : ''}" id="rail-home" title="Amis"><img class="logo" src="${LUST_LOGO}" alt="Lust"></button>
     <div class="rail-sep"></div>
     ${state.servers.map((s) => `
       <button class="rail-btn ${view.kind === 'server' && view.serverId === s.id ? 'active' : ''}"
-              data-server="${s.id}" title="${esc(s.name)}">${esc(s.name.trim().charAt(0).toUpperCase())}</button>`).join('')}
+              data-server="${s.id}" title="${esc(s.name)}">${s.icon
+                ? `<img src="${s.icon}" alt="">`
+                : esc(s.name.trim().charAt(0).toUpperCase())}</button>`).join('')}
     <button class="rail-btn add" id="rail-add" title="Créer ou rejoindre un serveur">+</button>`;
   $('#rail-home').onclick = () => { view = { kind: 'friends', tab: 'online' }; mobilePane = 'list'; render(); };
   rail.querySelectorAll('[data-server]').forEach((b) => {
@@ -422,11 +591,16 @@ function renderSidebar() {
   }
   const textChannels = srv.channels.filter((c) => c.type === 'text');
   const voiceChannels = srv.channels.filter((c) => c.type === 'voice');
+  const isOwner = srv.ownerId === state.me.id;
   nav.innerHTML = `
-    <div style="padding:6px 8px 2px"><b style="color:#fff">${esc(srv.name)}</b>
-      <div style="font-size:12px;color:#949ba4;margin-top:4px">Code d'invitation :
-        <button id="copy-invite" title="Copier" style="color:#00a8fc;font-weight:700">${esc(srv.inviteCode)}</button>
-      </div></div>
+    ${srv.banner ? `<div class="server-banner"${bannerStyle(srv.banner)}>
+        <span class="server-banner-name">${esc(srv.name)}</span></div>` : ''}
+    <div class="server-head"><b>${esc(srv.name)}</b>
+      ${isOwner ? '<button class="icon-btn" id="server-settings" title="Paramètres du serveur">⚙️</button>' : ''}
+    </div>
+    <div style="padding:0 8px 2px;font-size:12px;color:var(--text-faint)">Code d'invitation :
+      <button id="copy-invite" title="Copier" style="color:var(--link);font-weight:700">${esc(srv.inviteCode)}</button>
+    </div>
     <div class="section-title"><span>Salons textuels</span><button id="add-text" title="Créer un salon textuel">+</button></div>
     ${textChannels.map((c) => `
       <button class="channel ${view.channelId === c.id ? 'active' : ''}" data-channel="${c.id}">
@@ -435,8 +609,10 @@ function renderSidebar() {
     ${voiceChannels.map((c) => `
       <button class="channel" data-voice="${c.id}">🔊 ${esc(c.name)}</button>
       ${srv.voice.filter((v) => v.channelId === c.id).map((v) => `
-        <div class="voice-member">${avatarHtml(v.user, true)}<span>${esc(v.user.displayName)}</span>
+        <div class="voice-member">${avatarHtml(v.user, true)}<span>${esc(v.user.displayName)}${crownHtml(srv, v.user.id)}</span>
           <span>${v.muted ? '🔇' : ''}${v.deafened ? '🎧' : ''}</span></div>`).join('')}`).join('')}`;
+  const serverSettingsBtn = $('#server-settings');
+  if (serverSettingsBtn) serverSettingsBtn.onclick = () => openServerSettingsModal(srv.id);
   $('#copy-invite').onclick = async () => {
     try { await navigator.clipboard.writeText(srv.inviteCode); $('#copy-invite').textContent = 'copié !'; }
     catch { /* presse-papiers indisponible */ }
@@ -454,7 +630,12 @@ function renderSidebar() {
 
 function renderProfileBar() {
   const me = state.me;
-  $('#profile-bar').innerHTML = `
+  const bar = $('#profile-bar');
+  const bg = bannerBackground(me.banner);
+  bar.classList.toggle('has-banner', !!bg);
+  bar.style.background = bg
+    ? `linear-gradient(rgba(0,0,0,.45), rgba(0,0,0,.45)), ${bg}` : '';
+  bar.innerHTML = `
     ${avatarHtml(me, true, true)}
     <div class="who"><b>${esc(me.displayName)}</b><span>${esc(me.username)}</span></div>
     <button class="icon-btn ${muted ? 'off' : ''}" id="toggle-mute" title="Micro">${muted ? '🔇' : '🎤'}</button>
@@ -481,15 +662,15 @@ function renderTopbar() {
   } else {
     const srv = currentServer();
     const channel = srv && srv.channels.find((c) => c.id === view.channelId);
-    bar.innerHTML = `<button class="mobile-back" id="mobile-back" title="Retour">‹</button><span class="title"><span style="color:#80848e">#</span> ${esc(channel ? channel.name : '')}</span>`;
+    bar.innerHTML = `<button class="mobile-back" id="mobile-back" title="Retour">‹</button><span class="title"><span style="color:var(--text-faint)">#</span> ${esc(channel ? channel.name : '')}</span>`;
   }
   const back = $('#mobile-back');
   if (back) back.onclick = () => { mobilePane = 'list'; render(); };
 }
 
-function friendRow(f, actions = '') {
+function friendRow(f, actions = '', crown = '') {
   return `<div class="friend-row">${avatarHtml(f, false, true)}
-    <div class="who"><b>${esc(f.displayName)}</b><span>${esc(f.username)} · ${f.online ? 'En ligne' : 'Hors ligne'}</span></div>
+    <div class="who"><b>${esc(f.displayName)}${crown}</b><span>${esc(f.username)} · ${f.online ? 'En ligne' : 'Hors ligne'}</span></div>
     <div class="row-actions">${actions}</div></div>`;
 }
 
@@ -512,8 +693,8 @@ function renderCenter() {
   if (view.tab === 'add') {
     center.innerHTML = `
       <div class="add-friend">
-        <h2 style="color:#fff;font-size:16px">AJOUTER UN AMI</h2>
-        <p style="color:#b5bac1;font-size:14px;margin-top:6px">
+        <h2 style="color:var(--text-strong);font-size:16px">AJOUTER UN AMI</h2>
+        <p style="color:var(--text-muted);font-size:14px;margin-top:6px">
           Tu peux ajouter un ami avec son nom d'utilisateur. Il doit déjà avoir créé son compte ici.</p>
         <form class="row" id="add-friend-form">
           <input id="add-friend-input" placeholder="Nom d'utilisateur de ton ami" autocomplete="off">
@@ -542,7 +723,7 @@ function renderCenter() {
       <button class="round-btn decline" data-decline="${p.id}" title="Refuser">✖</button>`)).join('');
     const outgoing = state.pendingOutgoing.map((p) => friendRow(p.to, `
       <button class="round-btn decline" data-decline="${p.id}" title="Annuler la demande">✖</button>`)).join('');
-    center.innerHTML = `<h3 style="color:#b5bac1;font-size:12px">EN ATTENTE — ${state.pendingIncoming.length + state.pendingOutgoing.length}</h3>
+    center.innerHTML = `<h3 style="color:var(--text-muted);font-size:12px">EN ATTENTE — ${state.pendingIncoming.length + state.pendingOutgoing.length}</h3>
       ${incoming}${outgoing || ''}${!incoming && !outgoing ? '<p class="empty">Aucune demande en attente.</p>' : ''}`;
     center.querySelectorAll('[data-accept]').forEach((b) => { b.onclick = () => friendAction(b.dataset.accept, 'accept'); });
     center.querySelectorAll('[data-decline]').forEach((b) => { b.onclick = () => friendAction(b.dataset.decline, 'decline'); });
@@ -550,7 +731,7 @@ function renderCenter() {
   }
 
   const list = view.tab === 'online' ? state.friends.filter((f) => f.online) : state.friends;
-  center.innerHTML = `<h3 style="color:#b5bac1;font-size:12px">${view.tab === 'online' ? 'EN LIGNE' : 'TOUS LES AMIS'} — ${list.length}</h3>
+  center.innerHTML = `<h3 style="color:var(--text-muted);font-size:12px">${view.tab === 'online' ? 'EN LIGNE' : 'TOUS LES AMIS'} — ${list.length}</h3>
     ${list.map((f) => friendRow(f, `<button class="round-btn" data-open-dm="${f.id}" title="Message">💬</button>`)).join('')
       || '<p class="empty">Personne ici pour le moment. Ajoute un ami avec l’onglet « Ajouter ».</p>'}`;
   center.querySelectorAll('[data-open-dm]').forEach((b) => { b.onclick = () => openDm(b.dataset.openDm); });
@@ -566,7 +747,7 @@ function renderRight() {
   const srv = currentServer();
   if (srv) {
     right.innerHTML = `<h2>Membres — ${srv.members.length}</h2>` +
-      srv.members.map((m) => friendRow(m)).join('');
+      srv.members.map((m) => friendRow(m, '', crownHtml(srv, m.id))).join('');
     return;
   }
   const online = state.friends.filter((f) => f.online);
@@ -594,9 +775,10 @@ async function loadMessages() {
     const data = await api(url);
     const box = $('#messages');
     const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+    const srv = currentServer();
     box.innerHTML = data.messages.map((m) => `
       <div class="msg">${avatarHtml(m.author)}
-        <div class="body"><b>${esc(m.author ? m.author.displayName : 'Inconnu')}</b>
+        <div class="body"><b>${esc(m.author ? m.author.displayName : 'Inconnu')}${m.author ? crownHtml(srv, m.author.id) : ''}</b>
           <time>${new Date(m.createdAt).toLocaleString('fr-FR')}</time>
           <p>${esc(m.text)}</p></div></div>`).join('')
       || '<p class="empty">Aucun message ici. À toi de commencer !</p>';
@@ -643,7 +825,7 @@ function renderVoicePanel() {
   panel.innerHTML = `
     <div class="status">📶 Voix connectée</div>
     <div class="where">${esc(channel ? channel.name : '')} / ${esc(srv ? srv.name : '')}<br>
-      <span style="color:#949ba4">Présence uniquement, sans audio réel.</span></div>
+      <span style="color:var(--text-faint)">Présence uniquement, sans audio réel.</span></div>
     <div class="controls">
       <button id="voice-mute" title="Micro">${muted ? '🔇' : '🎤'}</button>
       <button id="voice-deafen" title="Casque">🎧</button>
@@ -655,27 +837,30 @@ function renderVoicePanel() {
 }
 
 /* ---------------- Fenêtres modales ---------------- */
-function openModal(html) {
-  $('#modal-root').innerHTML = `<div class="modal-backdrop"><div class="modal">${html}</div></div>`;
+function openModal(html, wide = false) {
+  $('#modal-root').innerHTML = `<div class="modal-backdrop"><div class="modal${wide ? ' wide' : ''}">${html}</div></div>`;
   $('.modal-backdrop').addEventListener('mousedown', (e) => {
     if (e.target.classList.contains('modal-backdrop')) closeModal();
   });
   const close = $('#modal-close');
   if (close) close.onclick = closeModal;
 }
-function closeModal() { $('#modal-root').innerHTML = ''; }
+function closeModal() {
+  $('#modal-root').innerHTML = '';
+  if (state) applyThemeFromMe(false); // annule un aperçu de thème non enregistré
+}
 const modalHead = (title) =>
   `<header><h2>${esc(title)}</h2><button id="modal-close" class="icon-btn">✖</button></header>`;
 
 function openServerModal() {
   openModal(`${modalHead('Créer ton serveur')}
     <div class="body">
-      <p style="color:#b5bac1;font-size:14px">Ton serveur aura un salon textuel <b>#general</b>
+      <p style="color:var(--text-muted);font-size:14px">Ton serveur aura un salon textuel <b>#general</b>
         et un salon vocal <b>Général</b>, plus un code d'invitation à partager.</p>
       <label for="server-name">Nom du serveur</label>
       <input id="server-name" placeholder="Mon serveur">
       <p class="notice err hidden" id="server-error"></p>
-      <hr style="border-color:#3f4147;margin:20px 0">
+      <hr style="border-color:var(--border);margin:20px 0">
       <label for="join-code">Ou rejoindre avec un code d'invitation</label>
       <input id="join-code" placeholder="Code reçu d'un ami">
     </div>
@@ -727,49 +912,199 @@ function openChannelModal(srv, type) {
   };
 }
 
-function openSettingsModal() {
+
+/* ---------------- Images : upload, GIF, bannières ---------------- */
+const BANNER_PRESETS = [
+  'gradient:#c9a87c,#8a6d4b', 'gradient:#ff2e88,#ff7ab8', 'gradient:#f23f43,#ff8a5c',
+  'gradient:#f26522,#ffb347', 'gradient:#f5d90a,#fff3a0', 'gradient:#7b2ff7,#c86bfa',
+  'gradient:#00a8fc,#7dd3fc', 'gradient:#2dc770,#a7f3d0', 'gradient:#248046,#57f287',
+  'gradient:#232428,#111214',
+];
+function readFileDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+/* GIF : gardé tel quel pour préserver l'animation (taille limitée).
+   Image fixe : recadrage (cercle ou rectangle) comme la photo de profil. */
+async function handleUpload(file, { shape, gifMax, onDone, onCancel, onError }) {
+  if (!file) return;
+  if (file.type === 'image/gif') {
+    const data = await readFileDataUrl(file);
+    if (data.length > gifMax) {
+      onError(`GIF trop lourd : ${Math.round(gifMax / 1_000_000 * 10) / 10} Mo maximum.`);
+      return;
+    }
+    onDone(data);
+    return;
+  }
+  openCropModal(file, { shape, onApply: onDone, onCancel });
+}
+function bannerControlsHtml(prefix) {
+  return `
+    <div class="preset-row">${BANNER_PRESETS.map((preset) =>
+      `<button type="button" class="preset" data-${prefix}-preset="${preset}"
+        title="Bannière prédéfinie"${bannerStyle(preset)}></button>`).join('')}
+    </div>
+    <div class="banner-actions">
+      <input type="file" id="${prefix}-banner-file" accept="image/*" class="hidden">
+      <button type="button" class="btn blue" id="${prefix}-banner-btn">Image ou GIF…</button>
+      <button type="button" class="btn ghost" id="${prefix}-banner-delete">Supprimer la bannière</button>
+    </div>
+    <div class="color-row">
+      <input type="color" id="${prefix}-banner-color" value="#5865f2">
+      <button type="button" class="btn ghost" id="${prefix}-banner-color-btn">Couleur unie</button>
+    </div>
+    <div class="color-row">
+      <input type="color" id="${prefix}-banner-grad1" value="#5865f2">
+      <input type="color" id="${prefix}-banner-grad2" value="#eb459e">
+      <button type="button" class="btn ghost" id="${prefix}-banner-grad-btn">Dégradé</button>
+    </div>`;
+}
+function wireBannerControls(prefix, { setBanner, onError, beforeCrop, reopen }) {
+  document.querySelectorAll(`[data-${prefix}-preset]`).forEach((b) => {
+    b.onclick = () => setBanner(b.dataset[prefix + 'Preset']);
+  });
+  $(`#${prefix}-banner-btn`).onclick = () => $(`#${prefix}-banner-file`).click();
+  $(`#${prefix}-banner-file`).onchange = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (beforeCrop) beforeCrop();
+    handleUpload(file, {
+      shape: 'rect', gifMax: 1_500_000,
+      onDone: (data) => { setBanner(data); reopen(); },
+      onCancel: reopen, onError,
+    });
+  };
+  $(`#${prefix}-banner-delete`).onclick = () => setBanner(null);
+  $(`#${prefix}-banner-color-btn`).onclick = () =>
+    setBanner('color:' + $(`#${prefix}-banner-color`).value);
+  $(`#${prefix}-banner-grad-btn`).onclick = () =>
+    setBanner(`gradient:${$(`#${prefix}-banner-grad1`).value},${$(`#${prefix}-banner-grad2`).value}`);
+}
+
+function openSettingsModal(draft = null) {
   const me = state.me;
+  const d = draft || {
+    displayName: me.displayName, username: me.username,
+    theme: me.theme || 'sombre-clair',
+    themeColor1: me.themeColor1 || '#5865f2', themeColor2: me.themeColor2 || '#eb459e',
+    banner: me.banner || null,
+  };
+  const usernameLocked = me.nextUsernameChangeAt && me.nextUsernameChangeAt > Date.now();
   openModal(`${modalHead('Paramètres du profil')}
     <div class="body">
-      <div class="profile-preview">${avatarHtml(me)}
-        <div><b style="color:#fff">${esc(me.displayName)}</b><br>
-          <span style="color:#b5bac1;font-size:13px">${esc(me.username)} · ${esc(me.email)}</span></div>
+      <div class="preview-card">
+        <div class="preview-banner" id="settings-banner-preview"${bannerStyle(d.banner)}></div>
+        <div class="preview-body">
+          ${avatarHtml(me)}
+          <div style="margin-top:8px"><b style="color:var(--text-strong)" id="settings-preview-name">${esc(d.displayName)}</b><br>
+            <span style="color:var(--text-muted);font-size:13px">${esc(me.username)} · ${esc(me.email)}</span></div>
+        </div>
       </div>
       <label for="settings-display">Nom d'affichage</label>
-      <input id="settings-display" value="${esc(me.displayName)}">
+      <input id="settings-display" value="${esc(d.displayName)}">
       <label for="settings-username">Nom d'utilisateur</label>
-      <input id="settings-username" value="${esc(me.username)}"
-        ${me.nextUsernameChangeAt && me.nextUsernameChangeAt > Date.now() ? 'disabled' : ''}>
-      <p style="color:#949ba4;font-size:13px;margin-top:6px">
-        ${me.nextUsernameChangeAt && me.nextUsernameChangeAt > Date.now()
+      <input id="settings-username" value="${esc(d.username)}" ${usernameLocked ? 'disabled' : ''}>
+      <p style="color:var(--text-faint);font-size:13px;margin-top:6px">
+        ${usernameLocked
           ? `Tu pourras le changer à partir du ${new Date(me.nextUsernameChangeAt).toLocaleDateString('fr-FR')} (une fois par semaine).`
           : "Unique pour chaque utilisateur, majuscules ou pas. Modifiable une fois par semaine."}
       </p>
       <label>Photo de profil</label>
       <input type="file" id="settings-photo" accept="image/*" class="hidden">
       <button class="btn blue" id="settings-photo-btn">Changer la photo de profil</button>
+      <label>Bannière du profil</label>
+      ${bannerControlsHtml('settings')}
+      <label>Thème</label>
+      <div class="theme-options">
+        ${THEME_LABELS.map(([key, label, swatch]) => `
+          <button type="button" class="theme-option ${d.theme === key ? 'selected' : ''}"
+            data-theme-option="${key}">
+            <span class="theme-swatch" style="background:${key === 'personnalise'
+              ? `linear-gradient(135deg, ${d.themeColor1}, ${d.themeColor2})` : swatch}"></span>${label}
+          </button>`).join('')}
+      </div>
+      <div class="color-row ${d.theme === 'personnalise' ? '' : 'hidden'}" id="settings-theme-colors">
+        <input type="color" id="settings-theme-color1" value="${esc(d.themeColor1)}">
+        <span>→</span>
+        <input type="color" id="settings-theme-color2" value="${esc(d.themeColor2)}">
+        <span style="color:var(--text-muted);font-size:13px">Dégradé entre tes deux couleurs</span>
+      </div>
       <p class="notice hidden" id="settings-notice"></p>
     </div>
     <footer>
       <button class="btn danger" id="settings-logout" style="margin-right:auto">Se déconnecter</button>
       <button class="btn ghost" id="settings-cancel">Annuler</button>
       <button class="btn blue" id="settings-save">Enregistrer</button>
-    </footer>`);
-  $('#settings-cancel').onclick = closeModal;
+    </footer>`, true);
+  const notice = (msg) => {
+    const el = $('#settings-notice'); el.textContent = msg; el.className = 'notice err';
+  };
+  const capture = () => {
+    d.displayName = $('#settings-display').value;
+    d.username = $('#settings-username').value;
+    return d;
+  };
+  const refreshBannerPreview = () => {
+    $('#settings-banner-preview').style.background = bannerBackground(d.banner);
+  };
+  $('#settings-display').oninput = (e) => {
+    $('#settings-preview-name').textContent = e.target.value;
+  };
+  $('#settings-cancel').onclick = () => { applyThemeFromMe(false); closeModal(); };
   $('#settings-photo-btn').onclick = () => $('#settings-photo').click();
   $('#settings-photo').onchange = (e) => {
     const file = e.target.files[0];
-    if (file) openCropModal(file);
+    if (!file) return;
+    capture();
+    handleUpload(file, {
+      shape: 'circle', gifMax: 800_000,
+      onDone: async (data) => {
+        try {
+          state = await api('/api/profile', { method: 'PUT', body: { avatar: data } });
+          render(); openSettingsModal(d);
+        } catch (ex) { openSettingsModal(d); notice(ex.message); }
+      },
+      onCancel: () => openSettingsModal(d),
+      onError: notice,
+    });
   };
+  wireBannerControls('settings', {
+    setBanner: (value) => { d.banner = value; refreshBannerPreview(); },
+    onError: notice,
+    beforeCrop: capture,
+    reopen: () => openSettingsModal(d),
+  });
+  document.querySelectorAll('[data-theme-option]').forEach((b) => {
+    b.onclick = () => {
+      d.theme = b.dataset.themeOption;
+      document.querySelectorAll('[data-theme-option]').forEach((x) =>
+        x.classList.toggle('selected', x === b));
+      $('#settings-theme-colors').classList.toggle('hidden', d.theme !== 'personnalise');
+      applyTheme(d.theme, d.themeColor1, d.themeColor2);
+    };
+  });
+  const onThemeColor = () => {
+    d.themeColor1 = $('#settings-theme-color1').value;
+    d.themeColor2 = $('#settings-theme-color2').value;
+    if (d.theme === 'personnalise') applyTheme(d.theme, d.themeColor1, d.themeColor2);
+  };
+  $('#settings-theme-color1').oninput = onThemeColor;
+  $('#settings-theme-color2').oninput = onThemeColor;
   $('#settings-save').onclick = async () => {
+    capture();
     try {
       state = await api('/api/profile', { method: 'PUT', body: {
-        displayName: $('#settings-display').value,
-        username: $('#settings-username').value } });
+        displayName: d.displayName, username: d.username,
+        theme: d.theme, themeColor1: d.themeColor1, themeColor2: d.themeColor2,
+        banner: d.banner } });
+      applyThemeFromMe();
       closeModal(); render();
-    } catch (ex) {
-      const el = $('#settings-notice'); el.textContent = ex.message; el.className = 'notice err';
-    }
+    } catch (ex) { notice(ex.message); }
   };
   $('#settings-logout').onclick = async () => {
     try { await api('/api/logout', { method: 'POST', body: {} }); } catch { /* session déjà fermée */ }
@@ -781,31 +1116,130 @@ function openSettingsModal() {
   };
 }
 
-/* Recadrage circulaire : glisser pour repositionner, curseur pour zoomer */
-function openCropModal(file) {
+/* Paramètres du serveur, réservés au créateur (façon capture Discord) */
+function openServerSettingsModal(serverId, draft = null) {
+  const srv = state.servers.find((x) => x.id === serverId);
+  if (!srv || srv.ownerId !== state.me.id) return;
+  const d = draft || { name: srv.name, icon: srv.icon || null, banner: srv.banner || null };
+  const iconHtml = d.icon
+    ? `<img src="${d.icon}" alt="">`
+    : esc((d.name || '?').trim().charAt(0).toUpperCase());
+  openModal(`${modalHead('Profil du serveur')}
+    <div class="body">
+      <div class="preview-card">
+        <div class="preview-banner" id="srv-banner-preview"${bannerStyle(d.banner)}></div>
+        <div class="preview-body">
+          <div class="server-icon-big" id="srv-icon-preview">${iconHtml}</div>
+          <div style="margin-top:8px"><b style="color:var(--text-strong)" id="srv-preview-name">${esc(d.name)}</b><br>
+            <span style="color:var(--text-muted);font-size:13px">${srv.members.length} membre${srv.members.length > 1 ? 's' : ''} · code d'invitation ${esc(srv.inviteCode)}</span></div>
+        </div>
+      </div>
+      <label for="srv-name">Nom du serveur</label>
+      <input id="srv-name" value="${esc(d.name)}">
+      <label>Icône du serveur</label>
+      <div class="banner-actions">
+        <input type="file" id="srv-icon-file" accept="image/*" class="hidden">
+        <button type="button" class="btn blue" id="srv-icon-btn">Changer l'icône du serveur</button>
+        <button type="button" class="btn ghost" id="srv-icon-delete">Supprimer l'icône</button>
+      </div>
+      <label>Bannière du serveur</label>
+      ${bannerControlsHtml('srv')}
+      <p class="notice hidden" id="srv-notice"></p>
+      <div class="danger-zone">
+        <b style="color:var(--text-strong)">Supprimer le serveur</b>
+        <p style="color:var(--text-muted);font-size:13px;margin:6px 0 12px">
+          Tous les salons et messages seront définitivement supprimés pour tout le monde.</p>
+        <button type="button" class="btn danger" id="srv-delete">Supprimer le serveur</button>
+      </div>
+    </div>
+    <footer>
+      <button class="btn ghost" id="srv-cancel">Annuler</button>
+      <button class="btn blue" id="srv-save">Enregistrer</button>
+    </footer>`, true);
+  const notice = (msg) => {
+    const el = $('#srv-notice'); el.textContent = msg; el.className = 'notice err';
+  };
+  const capture = () => { d.name = $('#srv-name').value; return d; };
+  $('#srv-name').oninput = (e) => { $('#srv-preview-name').textContent = e.target.value; };
+  $('#srv-cancel').onclick = closeModal;
+  $('#srv-icon-btn').onclick = () => $('#srv-icon-file').click();
+  $('#srv-icon-file').onchange = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    capture();
+    handleUpload(file, {
+      shape: 'circle', gifMax: 800_000,
+      onDone: (data) => { d.icon = data; openServerSettingsModal(serverId, d); },
+      onCancel: () => openServerSettingsModal(serverId, d),
+      onError: notice,
+    });
+  };
+  $('#srv-icon-delete').onclick = () => {
+    capture(); d.icon = null; openServerSettingsModal(serverId, d);
+  };
+  wireBannerControls('srv', {
+    setBanner: (value) => {
+      d.banner = value;
+      $('#srv-banner-preview').style.background = bannerBackground(d.banner);
+    },
+    onError: notice,
+    beforeCrop: capture,
+    reopen: () => openServerSettingsModal(serverId, d),
+  });
+  $('#srv-save').onclick = async () => {
+    capture();
+    try {
+      state = await api(`/api/servers/${serverId}`, { method: 'PUT', body: {
+        name: d.name, icon: d.icon, banner: d.banner } });
+      closeModal(); render();
+    } catch (ex) { notice(ex.message); }
+  };
+  $('#srv-delete').onclick = async () => {
+    if (!confirm(`Supprimer définitivement le serveur « ${srv.name} » ? Tous ses salons et messages disparaîtront pour tout le monde.`)) return;
+    try {
+      state = await api(`/api/servers/${serverId}`, { method: 'DELETE', body: {} });
+      view = { kind: 'friends', tab: 'online' };
+      mobilePane = 'list';
+      closeModal(); render();
+    } catch (ex) { notice(ex.message); }
+  };
+}
+
+/* Recadrage : glisser pour repositionner, curseur pour zoomer.
+   Cercle pour les photos/icônes, rectangle 3:1 pour les bannières. */
+function openCropModal(file, { shape = 'circle', onApply, onCancel } = {}) {
   const reader = new FileReader();
   reader.onload = () => {
-    openModal(`${modalHead("Modifier l'image")}
+    const rect = shape === 'rect';
+    openModal(`${modalHead(rect ? 'Recadrer la bannière' : "Modifier l'image")}
       <div class="body">
-        <div id="crop-stage"><img id="crop-img" alt=""><div id="crop-circle"></div></div>
+        <div id="crop-stage"><img id="crop-img" alt=""><div id="${rect ? 'crop-rect' : 'crop-circle'}"></div></div>
         <div class="crop-zoom"><span>🖼️</span>
           <input type="range" id="crop-zoom" min="1" max="3" step="0.01" value="1"><span>🖼️</span></div>
         <p class="notice err hidden" id="crop-error"></p>
       </div>
       <footer>
-        <button class="btn ghost" id="crop-reset" style="margin-right:auto;color:#00a8fc">Réinitialiser</button>
+        <button class="btn ghost" id="crop-reset" style="margin-right:auto;color:var(--link)">Réinitialiser</button>
         <button class="btn ghost" id="crop-cancel">Annuler</button>
         <button class="btn blue" id="crop-apply">Appliquer</button>
-      </footer>`);
+      </footer>`, rect);
     const stage = $('#crop-stage'), img = $('#crop-img'), zoom = $('#crop-zoom');
-    const CIRCLE = 260;
+    const frame = rect
+      ? { w: Math.min(520, stage.clientWidth - 24), h: 0 }
+      : { w: 260, h: 260 };
+    if (rect) {
+      frame.h = Math.round(frame.w / 3);
+      const el = $('#crop-rect');
+      el.style.width = frame.w + 'px';
+      el.style.height = frame.h + 'px';
+    }
     let scale = 1, baseScale = 1, x = 0, y = 0, dragging = null;
     const clamp = () => {
       const w = img.naturalWidth * baseScale * scale;
       const h = img.naturalHeight * baseScale * scale;
       const cx = stage.clientWidth / 2, cy = stage.clientHeight / 2;
-      x = Math.min(cx - CIRCLE / 2, Math.max(cx + CIRCLE / 2 - w, x));
-      y = Math.min(cy - CIRCLE / 2, Math.max(cy + CIRCLE / 2 - h, y));
+      x = Math.min(cx - frame.w / 2, Math.max(cx + frame.w / 2 - w, x));
+      y = Math.min(cy - frame.h / 2, Math.max(cy + frame.h / 2 - h, y));
     };
     const draw = () => {
       clamp();
@@ -815,7 +1249,7 @@ function openCropModal(file) {
     };
     const reset = () => {
       scale = 1; zoom.value = '1';
-      baseScale = Math.max(CIRCLE / img.naturalWidth, CIRCLE / img.naturalHeight);
+      baseScale = Math.max(frame.w / img.naturalWidth, frame.h / img.naturalHeight);
       x = (stage.clientWidth - img.naturalWidth * baseScale) / 2;
       y = (stage.clientHeight - img.naturalHeight * baseScale) / 2;
       draw();
@@ -841,20 +1275,21 @@ function openCropModal(file) {
     });
     stage.addEventListener('pointerup', () => { dragging = null; });
     $('#crop-reset').onclick = reset;
-    $('#crop-cancel').onclick = openSettingsModal;
+    $('#crop-cancel').onclick = () => { if (onCancel) onCancel(); else closeModal(); };
     $('#crop-apply').onclick = async () => {
-      const size = 256;
+      const outW = rect ? 900 : 256;
+      const outH = rect ? 300 : 256;
       const canvas = document.createElement('canvas');
-      canvas.width = size; canvas.height = size;
+      canvas.width = outW; canvas.height = outH;
       const ctx = canvas.getContext('2d');
       const cx = stage.clientWidth / 2, cy = stage.clientHeight / 2;
       const factor = 1 / (baseScale * scale);
       ctx.drawImage(img,
-        (cx - CIRCLE / 2 - x) * factor, (cy - CIRCLE / 2 - y) * factor,
-        CIRCLE * factor, CIRCLE * factor, 0, 0, size, size);
+        (cx - frame.w / 2 - x) * factor, (cy - frame.h / 2 - y) * factor,
+        frame.w * factor, frame.h * factor, 0, 0, outW, outH);
+      const data = rect ? canvas.toDataURL('image/jpeg', 0.85) : canvas.toDataURL('image/png');
       try {
-        state = await api('/api/profile', { method: 'PUT', body: { avatar: canvas.toDataURL('image/png') } });
-        closeModal(); render();
+        await onApply(data);
       } catch (ex) {
         const el = $('#crop-error'); el.textContent = ex.message; el.classList.remove('hidden');
       }
