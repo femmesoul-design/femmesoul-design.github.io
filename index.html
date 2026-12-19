@@ -643,7 +643,7 @@ function renderProfileBar() {
     <button class="icon-btn" id="open-settings" title="Paramètres du profil">⚙️</button>`;
   $('#toggle-mute').onclick = () => { muted = !muted; if (voiceWhere) joinVoice(voiceWhere.serverId, voiceWhere.channelId); render(); };
   $('#toggle-deafen').onclick = () => { deafened = !deafened; if (voiceWhere) joinVoice(voiceWhere.serverId, voiceWhere.channelId); render(); };
-  $('#open-settings').onclick = openSettingsModal;
+  $('#open-settings').onclick = () => openSettingsModal();
 }
 
 function renderTopbar() {
@@ -1150,6 +1150,7 @@ function openServerSettingsModal(serverId, draft = null) {
         <p style="color:var(--text-muted);font-size:13px;margin:6px 0 12px">
           Tous les salons et messages seront définitivement supprimés pour tout le monde.</p>
         <button type="button" class="btn danger" id="srv-delete">Supprimer le serveur</button>
+        <button type="button" class="btn ghost hidden" id="srv-delete-cancel">Non, garder le serveur</button>
       </div>
     </div>
     <footer>
@@ -1194,8 +1195,19 @@ function openServerSettingsModal(serverId, draft = null) {
       closeModal(); render();
     } catch (ex) { notice(ex.message); }
   };
+  let deleteArmed = false;
+  $('#srv-delete-cancel').onclick = () => {
+    deleteArmed = false;
+    $('#srv-delete').textContent = 'Supprimer le serveur';
+    $('#srv-delete-cancel').classList.add('hidden');
+  };
   $('#srv-delete').onclick = async () => {
-    if (!confirm(`Supprimer définitivement le serveur « ${srv.name} » ? Tous ses salons et messages disparaîtront pour tout le monde.`)) return;
+    if (!deleteArmed) {
+      deleteArmed = true;
+      $('#srv-delete').textContent = `Oui, supprimer définitivement « ${srv.name} »`;
+      $('#srv-delete-cancel').classList.remove('hidden');
+      return;
+    }
     try {
       state = await api(`/api/servers/${serverId}`, { method: 'DELETE', body: {} });
       view = { kind: 'friends', tab: 'online' };
