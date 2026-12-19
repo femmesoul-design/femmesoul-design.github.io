@@ -249,6 +249,17 @@
   #composer-reply .who { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .msg-edit textarea { width: 100%; min-height: 64px; }
   .msg-edit .row { display: flex; gap: 8px; margin-top: 6px; }
+  .rail-btn { position: relative; }
+  .rail-btn.muted-server { opacity: .45; filter: grayscale(.7); }
+  .rail-btn .rail-mute { position: absolute; right: 1px; bottom: 1px; font-size: 13px;
+    background: var(--bg-rail); border-radius: 50%; padding: 1px; line-height: 1; }
+  .nav-item.muted-dm { opacity: .55; }
+  .nav-item .dm-icons { margin-left: auto; font-size: 12px; flex: none; }
+  .category-title { cursor: pointer; user-select: none; }
+  .category-title .chev { display: inline-block; transition: transform .15s; font-size: 10px; }
+  .category-title.collapsed .chev { transform: rotate(-90deg); }
+  select { width: 100%; padding: 10px; border-radius: 8px; background: var(--bg-input);
+    color: var(--text); border: 1px solid var(--border); margin-bottom: 12px; }
   #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 300;
     background: var(--bg-rail); color: #fff; padding: 10px 18px; border-radius: 10px;
     font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
@@ -832,10 +843,10 @@ function renderRail() {
     <button class="rail-btn ${view.kind !== 'server' ? 'active' : ''}" id="rail-home" title="Amis"><img class="logo" src="${LUST_LOGO}" alt="Lust"></button>
     <div class="rail-sep"></div>
     ${state.servers.map((s) => `
-      <button class="rail-btn ${view.kind === 'server' && view.serverId === s.id ? 'active' : ''}"
-              data-server="${s.id}" title="${esc(s.name)}">${s.icon
+      <button class="rail-btn ${view.kind === 'server' && view.serverId === s.id ? 'active' : ''} ${s.muted ? 'muted-server' : ''}"
+              data-server="${s.id}" title="${esc(s.name)}${s.muted ? ' (muté)' : ''}">${s.icon
                 ? `<img src="${s.icon}" alt="">`
-                : esc(s.name.trim().charAt(0).toUpperCase())}</button>`).join('')}
+                : esc(s.name.trim().charAt(0).toUpperCase())}${s.muted ? '<span class="rail-mute">🔇</span>' : ''}</button>`).join('')}
     <button class="rail-btn add" id="rail-add" title="Créer ou rejoindre un serveur">+</button>`;
   $('#rail-home').onclick = () => { view = { kind: 'friends', tab: 'online' }; mobilePane = 'list'; render(); };
   rail.querySelectorAll('[data-server]').forEach((b) => {
@@ -848,10 +859,26 @@ function renderRail() {
     };
   });
   $('#rail-add').onclick = openServerModal;
+  rail.querySelectorAll('[data-server]').forEach((b) => {
+    b.oncontextmenu = (e) => {
+      e.preventDefault();
+      const srv = state.servers.find((x) => x.id === b.dataset.server);
+      openSimpleMenu([
+        { label: srv.muted ? '🔔 Réactiver le serveur' : '🔇 Mute le serveur',
+          action: async () => {
+            state = await api(`/api/servers/${srv.id}/mute`,
+              { method: 'PUT', body: { muted: !srv.muted } });
+            render();
+            toast(srv.muted ? 'Serveur réactivé 🔔' : 'Serveur muté 🔇');
+          } },
+      ], e.clientX, e.clientY);
+    };
+  });
 }
 
 function renderSidebar() {
   const nav = $('#sidebar-nav');
+  nav.oncontextmenu = null;
   const srv = currentServer();
   if (!srv) {
     nav.innerHTML = `
@@ -870,8 +897,9 @@ function renderSidebar() {
       <button class="nav-item ${view.kind === 'friends' ? 'active' : ''}" id="nav-friends">👥 Amis</button>
       <div class="section-title"><span>Messages privés</span></div>
       ${state.friends.map((f) => `
-        <button class="nav-item ${view.kind === 'dm' && view.userId === f.id ? 'active' : ''}" data-dm="${f.id}">
+        <button class="nav-item ${view.kind === 'dm' && view.userId === f.id ? 'active' : ''} ${f.dmMuted ? 'muted-dm' : ''}" data-dm="${f.id}">
           ${avatarHtml(f, true, true)}<span data-profile="${f.id}">${esc(f.displayName)}${tagHtml(f)}</span>
+          ${(f.dmPinned || f.dmMuted) ? `<span class="dm-icons">${f.dmPinned ? '📌' : ''}${f.dmMuted ? '🔇' : ''}</span>` : ''}
         </button>`).join('') || '<p class="empty" style="padding:8px">Aucun ami pour le moment.</p>'}`;
     $('#nav-friends').onclick = () => { view = { kind: 'friends', tab: 'online' }; mobilePane = 'content'; render(); };
     nav.querySelectorAll('[data-mobile-tab]').forEach((b) => {
@@ -883,12 +911,39 @@ function renderSidebar() {
     if (mobilePending) mobilePending.onclick = () => { view = { kind: 'friends', tab: 'pending' }; mobilePane = 'content'; render(); };
     const mobileCreate = $('#mobile-create-server');
     if (mobileCreate) mobileCreate.onclick = openServerModal;
-    nav.querySelectorAll('[data-dm]').forEach((b) => { b.onclick = () => openDm(b.dataset.dm); });
+    nav.querySelectorAll('[data-dm]').forEach((b) => {
+      b.onclick = () => openDm(b.dataset.dm);
+      b.oncontextmenu = (e) => {
+        e.preventDefault();
+        const f = state.friends.find((x) => x.id === b.dataset.dm);
+        const setPref = async (body, msg) => {
+          state = await api(`/api/dm/${f.id}/prefs`, { method: 'PUT', body });
+          render(); toast(msg);
+        };
+        openSimpleMenu([
+          { label: f.dmPinned ? '📌 Désépingler la discussion' : '📌 Épingler la discussion',
+            action: () => setPref({ pinned: !f.dmPinned },
+              f.dmPinned ? 'Discussion désépinglée' : 'Discussion épinglée 📌') },
+          { label: f.dmMuted ? '🔔 Réactiver la discussion' : '🔇 Mute la discussion',
+            action: () => setPref({ muted: !f.dmMuted },
+              f.dmMuted ? 'Discussion réactivée 🔔' : 'Discussion mutée 🔇') },
+        ], e.clientX, e.clientY);
+      };
+    });
     return;
   }
-  const textChannels = srv.channels.filter((c) => c.type === 'text');
-  const voiceChannels = srv.channels.filter((c) => c.type === 'voice');
+  const categories = srv.categories || [];
+  const uncategorized = srv.channels.filter((c) => !c.categoryId);
+  const textChannels = uncategorized.filter((c) => c.type === 'text');
+  const voiceChannels = uncategorized.filter((c) => c.type === 'voice');
   const isOwner = srv.ownerId === state.me.id;
+  const channelHtml = (c) => c.type === 'text'
+    ? `<button class="channel ${view.channelId === c.id ? 'active' : ''}" data-channel="${c.id}">
+        <span class="hash">#</span> ${esc(c.name)}</button>`
+    : `<button class="channel" data-voice="${c.id}">🔊 ${esc(c.name)}</button>
+      ${srv.voice.filter((v) => v.channelId === c.id).map((v) => `
+        <div class="voice-member">${avatarHtml(v.user, true)}<span data-profile="${v.user.id}">${esc(v.user.displayName)}${crownHtml(srv, v.user.id)}${tagHtml(v.user)}</span>
+          <span>${v.muted ? '🔇' : ''}${v.deafened ? '🎧' : ''}</span></div>`).join('')}`;
   nav.innerHTML = `
     ${srv.banner ? `<div class="server-banner"${bannerStyle(srv.banner)}>
         <span class="server-banner-name">${esc(srv.name)}</span></div>` : ''}
@@ -898,16 +953,18 @@ function renderSidebar() {
     <div style="padding:0 8px 2px;font-size:12px;color:var(--text-faint)">Code d'invitation :
       <button id="copy-invite" title="Copier" style="color:var(--link);font-weight:700">${esc(srv.inviteCode)}</button>
     </div>
-    <div class="section-title"><span>Salons textuels</span><button id="add-text" title="Créer un salon textuel">+</button></div>
-    ${textChannels.map((c) => `
-      <button class="channel ${view.channelId === c.id ? 'active' : ''}" data-channel="${c.id}">
-        <span class="hash">#</span> ${esc(c.name)}</button>`).join('')}
-    <div class="section-title"><span>Salons vocaux</span><button id="add-voice" title="Créer un salon vocal">+</button></div>
-    ${voiceChannels.map((c) => `
-      <button class="channel" data-voice="${c.id}">🔊 ${esc(c.name)}</button>
-      ${srv.voice.filter((v) => v.channelId === c.id).map((v) => `
-        <div class="voice-member">${avatarHtml(v.user, true)}<span data-profile="${v.user.id}">${esc(v.user.displayName)}${crownHtml(srv, v.user.id)}${tagHtml(v.user)}</span>
-          <span>${v.muted ? '🔇' : ''}${v.deafened ? '🎧' : ''}</span></div>`).join('')}`).join('')}`;
+    <div class="section-title"><span>Salons textuels</span>${isOwner ? '<button id="add-text" title="Créer un salon textuel">+</button>' : ''}</div>
+    ${textChannels.map(channelHtml).join('')}
+    <div class="section-title"><span>Salons vocaux</span>${isOwner ? '<button id="add-voice" title="Créer un salon vocal">+</button>' : ''}</div>
+    ${voiceChannels.map(channelHtml).join('')}
+    ${categories.map((cat) => `
+      <div class="section-title category-title ${collapsedCategories.has(cat.id) ? 'collapsed' : ''}"
+           data-category="${cat.id}" title="${esc(cat.name)}">
+        <span><span class="chev">▼</span> ${esc(cat.name)}</span>
+        ${isOwner ? `<button data-add-in-category="${cat.id}" title="Créer un salon dans cette catégorie">+</button>` : ''}
+      </div>
+      ${collapsedCategories.has(cat.id) ? '' :
+        srv.channels.filter((c) => c.categoryId === cat.id).map(channelHtml).join('')}`).join('')}`;
   const serverSettingsBtn = $('#server-settings');
   if (serverSettingsBtn) serverSettingsBtn.onclick = () => openServerSettingsModal(srv.id);
   $('#copy-invite').onclick = async () => {
@@ -921,9 +978,45 @@ function renderSidebar() {
   nav.querySelectorAll('[data-voice]').forEach((b) => {
     b.onclick = () => joinVoice(srv.id, b.dataset.voice);
   });
-  $('#add-text').onclick = () => openChannelModal(srv, 'text');
-  $('#add-voice').onclick = () => openChannelModal(srv, 'voice');
+  const addText = $('#add-text'); if (addText) addText.onclick = () => openChannelModal(srv, 'text');
+  const addVoice = $('#add-voice'); if (addVoice) addVoice.onclick = () => openChannelModal(srv, 'voice');
+  nav.querySelectorAll('[data-add-in-category]').forEach((b) => {
+    b.onclick = (e) => { e.stopPropagation(); openChannelModal(srv, null, b.dataset.addInCategory); };
+  });
+  nav.querySelectorAll('[data-category]').forEach((el) => {
+    el.onclick = () => {
+      if (collapsedCategories.has(el.dataset.category)) collapsedCategories.delete(el.dataset.category);
+      else collapsedCategories.add(el.dataset.category);
+      render();
+    };
+  });
+  // Clic droit dans la colonne des salons (zone vide, salons, catégories)
+  nav.oncontextmenu = (e) => {
+    if (!isOwner) return;
+    const channelBtn = e.target.closest('[data-channel], [data-voice]');
+    const categoryEl = e.target.closest('[data-category]');
+    e.preventDefault();
+    if (channelBtn) {
+      const channel = srv.channels.find((c) =>
+        c.id === (channelBtn.dataset.channel || channelBtn.dataset.voice));
+      openSimpleMenu([
+        { label: '✏️ Modifier le salon', action: () => openEditChannelModal(srv, channel) },
+      ], e.clientX, e.clientY);
+    } else if (categoryEl) {
+      const cat = categories.find((c) => c.id === categoryEl.dataset.category);
+      openSimpleMenu([
+        { label: '✏️ Modifier la catégorie', action: () => openEditCategoryModal(srv, cat) },
+        { label: '➕ Créer un salon', action: () => openChannelModal(srv, null, cat.id) },
+      ], e.clientX, e.clientY);
+    } else {
+      openSimpleMenu([
+        { label: '➕ Créer un salon', action: () => openChannelModal(srv, null, null) },
+        { label: '📁 Créer une catégorie', action: () => openCategoryModal(srv) },
+      ], e.clientX, e.clientY);
+    }
+  };
 }
+const collapsedCategories = new Set();
 
 function renderProfileBar() {
   const me = state.me;
@@ -1514,23 +1607,128 @@ function openServerModal() {
   };
 }
 
-function openChannelModal(srv, type) {
-  openModal(`${modalHead(type === 'voice' ? 'Créer un salon vocal' : 'Créer un salon textuel')}
+function openSimpleMenu(items, x, y) {
+  closeContextMenu();
+  const menu = document.createElement('div');
+  menu.id = 'context-menu';
+  menu.innerHTML = items.map((item, i) =>
+    `<button type="button" class="item ${item.danger ? 'danger' : ''}" data-simple="${i}">${item.label}</button>`).join('');
+  document.body.appendChild(menu);
+  const rect = menu.getBoundingClientRect();
+  menu.style.left = Math.max(4, Math.min(x, window.innerWidth - rect.width - 8)) + 'px';
+  menu.style.top = Math.max(4, Math.min(y, window.innerHeight - rect.height - 8)) + 'px';
+  menu.querySelectorAll('[data-simple]').forEach((b) => {
+    b.onclick = async () => {
+      closeContextMenu();
+      try { await items[Number(b.dataset.simple)].action(); }
+      catch (ex) { alert(ex.message); }
+    };
+  });
+}
+
+function openChannelModal(srv, type, categoryId = null) {
+  const categories = srv.categories || [];
+  openModal(`${modalHead('Créer un salon')}
     <div class="body">
       <label for="channel-name">Nom du salon</label>
-      <input id="channel-name" placeholder="${type === 'voice' ? 'Général' : 'general'}">
+      <input id="channel-name" placeholder="general">
+      <label for="channel-type">Type de salon</label>
+      <select id="channel-type">
+        <option value="text" ${type !== 'voice' ? 'selected' : ''}># Salon textuel</option>
+        <option value="voice" ${type === 'voice' ? 'selected' : ''}>🔊 Salon vocal</option>
+      </select>
+      <label for="channel-category">Catégorie</label>
+      <select id="channel-category">
+        <option value="">Aucune catégorie</option>
+        ${categories.map((c) => `<option value="${c.id}" ${c.id === categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+      </select>
       <p class="notice err hidden" id="channel-error"></p>
     </div>
     <footer><button class="btn ghost" id="channel-cancel">Annuler</button>
       <button class="btn blue" id="channel-create">Créer le salon</button></footer>`);
   $('#channel-cancel').onclick = closeModal;
+  $('#channel-name').focus();
   $('#channel-create').onclick = async () => {
     try {
-      state = await api(`/api/servers/${srv.id}/channels`,
-        { method: 'POST', body: { name: $('#channel-name').value, type } });
+      state = await api(`/api/servers/${srv.id}/channels`, { method: 'POST', body: {
+        name: $('#channel-name').value, type: $('#channel-type').value,
+        categoryId: $('#channel-category').value || null } });
       closeModal(); render();
     } catch (ex) {
       const el = $('#channel-error'); el.textContent = ex.message; el.classList.remove('hidden');
+    }
+  };
+}
+
+function openCategoryModal(srv) {
+  openModal(`${modalHead('Créer une catégorie')}
+    <div class="body">
+      <label for="category-name">Nom de la catégorie</label>
+      <input id="category-name" placeholder="Infos">
+      <p class="notice err hidden" id="category-error"></p>
+    </div>
+    <footer><button class="btn ghost" id="category-cancel">Annuler</button>
+      <button class="btn blue" id="category-create">Créer la catégorie</button></footer>`);
+  $('#category-cancel').onclick = closeModal;
+  $('#category-name').focus();
+  $('#category-create').onclick = async () => {
+    try {
+      state = await api(`/api/servers/${srv.id}/categories`,
+        { method: 'POST', body: { name: $('#category-name').value } });
+      closeModal(); render();
+    } catch (ex) {
+      const el = $('#category-error'); el.textContent = ex.message; el.classList.remove('hidden');
+    }
+  };
+}
+
+function openEditChannelModal(srv, channel) {
+  const categories = srv.categories || [];
+  openModal(`${modalHead('Modifier le salon')}
+    <div class="body">
+      <label for="channel-name">Nom du salon</label>
+      <input id="channel-name" value="${esc(channel.name)}">
+      <label for="channel-category">Catégorie</label>
+      <select id="channel-category">
+        <option value="">Aucune catégorie</option>
+        ${categories.map((c) => `<option value="${c.id}" ${c.id === channel.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+      </select>
+      <p class="notice err hidden" id="channel-error"></p>
+    </div>
+    <footer><button class="btn ghost" id="channel-cancel">Annuler</button>
+      <button class="btn blue" id="channel-save">Enregistrer</button></footer>`);
+  $('#channel-cancel').onclick = closeModal;
+  $('#channel-name').focus();
+  $('#channel-save').onclick = async () => {
+    try {
+      state = await api(`/api/servers/${srv.id}/channels/${channel.id}`, { method: 'PUT', body: {
+        name: $('#channel-name').value,
+        categoryId: $('#channel-category').value || null } });
+      closeModal(); render();
+    } catch (ex) {
+      const el = $('#channel-error'); el.textContent = ex.message; el.classList.remove('hidden');
+    }
+  };
+}
+
+function openEditCategoryModal(srv, cat) {
+  openModal(`${modalHead('Modifier la catégorie')}
+    <div class="body">
+      <label for="category-name">Nom de la catégorie</label>
+      <input id="category-name" value="${esc(cat.name)}">
+      <p class="notice err hidden" id="category-error"></p>
+    </div>
+    <footer><button class="btn ghost" id="category-cancel">Annuler</button>
+      <button class="btn blue" id="category-save">Enregistrer</button></footer>`);
+  $('#category-cancel').onclick = closeModal;
+  $('#category-name').focus();
+  $('#category-save').onclick = async () => {
+    try {
+      state = await api(`/api/servers/${srv.id}/categories/${cat.id}`,
+        { method: 'PUT', body: { name: $('#category-name').value } });
+      closeModal(); render();
+    } catch (ex) {
+      const el = $('#category-error'); el.textContent = ex.message; el.classList.remove('hidden');
     }
   };
 }
