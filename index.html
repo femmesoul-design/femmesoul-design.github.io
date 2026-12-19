@@ -228,6 +228,30 @@
   #crop-rect { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
                border: 3px solid #fff; border-radius: 6px;
                box-shadow: 0 0 0 9999px rgba(0,0,0,.55); pointer-events: none; }
+  textarea { background: var(--bg-input); border: 1px solid var(--border);
+             color: var(--text-strong); border-radius: 4px; padding: 10px; width: 100%;
+             font: inherit; resize: vertical; min-height: 76px; }
+  textarea:focus { outline: 1px solid var(--accent); }
+  [data-profile] { cursor: pointer; }
+  [data-profile]:hover { text-decoration: underline; }
+  .avatar[data-profile]:hover { text-decoration: none; opacity: .85; }
+  .profile-pop-banner { height: 124px; background: linear-gradient(135deg, var(--accent), #eb459e);
+                        background-size: cover; background-position: center;
+                        border-radius: 8px 8px 0 0; margin: -16px -16px 0; }
+  .profile-pop-head { padding: 0 4px; }
+  .profile-pop-head .avatar { width: 84px; height: 84px; font-size: 32px; margin-top: -42px;
+                              border: 6px solid var(--bg-modal); }
+  .profile-pop-head .avatar .dot { width: 20px; height: 20px; border-color: var(--bg-modal); }
+  .profile-pop-name { font-size: 22px; font-weight: 800; color: var(--text-strong); margin-top: 8px; }
+  .profile-pop-username { color: var(--text-muted); font-size: 14px; margin-top: 2px; }
+  .profile-pop-actions { display: flex; gap: 8px; margin: 14px 0 4px; }
+  .profile-pop-actions .btn { flex: 1; }
+  .profile-pop-bio { white-space: pre-wrap; word-break: break-word; margin-top: 12px;
+                     color: var(--text); font-size: 14px; line-height: 1.45; }
+  .profile-pop-bio a { color: var(--link); }
+  .profile-pop-since { color: var(--text-faint); font-size: 13px; margin-top: 14px; }
+  .profile-pop-since b { color: var(--text-muted); display: block; font-size: 12px;
+                         text-transform: uppercase; margin-bottom: 3px; }
   .mobile-only { display: none; }
   .mobile-back { display: none; }
   @media (max-width: 900px) { #right { display: none; } }
@@ -355,6 +379,7 @@ let state = null;              // état renvoyé par le serveur
 let view = { kind: 'friends', tab: 'online' }; // friends | dm | server
 let mobilePane = 'list'; // téléphone : 'list' (messages) ou 'content' (discussion)
 let muted = false, deafened = false, voiceWhere = null;
+let messageAuthors = {};
 
 // Sur GitHub Pages (.io), l'interface appelle le serveur Lust hébergé
 // sur Cloudflare (24h/24) : les comptes vivent côté serveur, pas dans
@@ -387,7 +412,7 @@ async function api(path, options = {}) {
 function bannerBackground(desc) {
   if (!desc || typeof desc !== 'string') return '';
   if (/^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(desc)) {
-    return `url("${desc}") center / cover no-repeat`;
+    return `url('${desc}') center / cover no-repeat`;
   }
   let m = desc.match(/^color:(#[0-9a-fA-F]{6})$/);
   if (m) return m[1];
@@ -467,13 +492,105 @@ try {
   if (saved) applyTheme(saved.theme, saved.themeColor1, saved.themeColor2);
 } catch { /* thème par défaut */ }
 
-function avatarHtml(user, small = false, dot = false) {
+function avatarHtml(user, small = false, dot = false, clickable = true) {
   const inner = user && user.avatar
     ? `<img src="${user.avatar}" alt="">`
     : esc(((user && (user.displayName || user.username)) || '?').trim().charAt(0).toUpperCase());
   const presence = dot ? `<span class="dot ${user && user.online ? 'on' : ''}"></span>` : '';
-  return `<span class="avatar ${small ? 'small' : ''}">${inner}${presence}</span>`;
+  const click = clickable && user && user.id ? ` data-profile="${user.id}" title="Voir le profil"` : '';
+  return `<span class="avatar ${small ? 'small' : ''}"${click}>${inner}${presence}</span>`;
 }
+
+/* ---------------- Profil d'un utilisateur ---------------- */
+function findUser(userId) {
+  if (!state) return messageAuthors[userId] || null;
+  if (state.me.id === userId) return state.me;
+  const pools = [
+    state.friends,
+    state.pendingIncoming.map((p) => p.from),
+    state.pendingOutgoing.map((p) => p.to),
+    ...state.servers.map((srv) => srv.members),
+    ...state.servers.map((srv) => srv.voice.map((v) => v.user)),
+  ];
+  for (const pool of pools) {
+    const found = pool.find((u) => u && u.id === userId);
+    if (found) return found;
+  }
+  return messageAuthors[userId] || null;
+}
+const linkifyBio = (bio) => esc(bio).replace(
+  /https?:\/\/[^\s<]+/g,
+  (url) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`);
+function openProfileModal(userId) {
+  const user = findUser(userId);
+  if (!user) return;
+  const me = state.me;
+  const isSelf = user.id === me.id;
+  const isFriend = state.friends.some((f) => f.id === user.id);
+  const incoming = state.pendingIncoming.find((p) => p.from.id === user.id);
+  const outgoing = state.pendingOutgoing.some((p) => p.to.id === user.id);
+  const srv = currentServer();
+  const since = user.createdAt
+    ? new Date(user.createdAt).toLocaleDateString('fr-FR',
+        { day: 'numeric', month: 'long', year: 'numeric' })
+    : null;
+  let actions = '';
+  if (isSelf) {
+    actions = '<button class="btn blue" id="profile-edit">Modifier le profil</button>';
+  } else if (isFriend) {
+    actions = '<button class="btn blue" id="profile-message">💬 Message</button>';
+  } else if (incoming) {
+    actions = `<button class="btn blue" id="profile-accept">✔ Accepter la demande</button>
+               <button class="btn ghost" id="profile-decline">Refuser</button>`;
+  } else if (outgoing) {
+    actions = '<button class="btn ghost" disabled>Demande envoyée</button>';
+  } else {
+    actions = '<button class="btn blue" id="profile-add">👤+ Ajouter</button>';
+  }
+  openModal(`${modalHead('Profil')}
+    <div class="body">
+      <div class="profile-pop-banner"${bannerStyle(user.banner)}></div>
+      <div class="profile-pop-head">
+        ${avatarHtml(user, false, true, false)}
+        <div class="profile-pop-name">${esc(user.displayName)}${crownHtml(srv, user.id)}</div>
+        <div class="profile-pop-username">${esc(user.username)} · ${user.online ? '🟢 En ligne' : '⚪ Hors ligne'}</div>
+        <div class="profile-pop-actions">${actions}</div>
+        ${user.bio ? `<div class="profile-pop-bio">${linkifyBio(user.bio)}</div>` : ''}
+        ${since ? `<div class="profile-pop-since"><b>Membre depuis</b>${since}</div>` : ''}
+        <p class="notice hidden" id="profile-notice"></p>
+      </div>
+    </div>`);
+  const notice = (msg, ok = false) => {
+    const el = $('#profile-notice');
+    el.textContent = msg; el.className = 'notice ' + (ok ? 'ok' : 'err');
+  };
+  if (isSelf) $('#profile-edit').onclick = () => openSettingsModal();
+  if (isFriend) $('#profile-message').onclick = () => { closeModal(); openDm(user.id); };
+  if (incoming) {
+    $('#profile-accept').onclick = async () => {
+      await friendAction(incoming.id, 'accept'); openProfileModal(user.id);
+    };
+    $('#profile-decline').onclick = async () => {
+      await friendAction(incoming.id, 'decline'); closeModal();
+    };
+  }
+  if (!isSelf && !isFriend && !incoming && !outgoing) {
+    $('#profile-add').onclick = async () => {
+      try {
+        state = await api('/api/friends/request',
+          { method: 'POST', body: { username: user.username } });
+        render(); openProfileModal(user.id);
+      } catch (ex) { notice(ex.message); }
+    };
+  }
+}
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-profile]');
+  if (!el || !state) return;
+  e.preventDefault();
+  e.stopPropagation();
+  openProfileModal(el.dataset.profile);
+}, true);
 
 /* ---------------- Authentification ---------------- */
 let authMode = 'register';
@@ -574,7 +691,7 @@ function renderSidebar() {
       <div class="section-title"><span>Messages privés</span></div>
       ${state.friends.map((f) => `
         <button class="nav-item ${view.kind === 'dm' && view.userId === f.id ? 'active' : ''}" data-dm="${f.id}">
-          ${avatarHtml(f, true, true)}<span>${esc(f.displayName)}</span>
+          ${avatarHtml(f, true, true)}<span data-profile="${f.id}">${esc(f.displayName)}</span>
         </button>`).join('') || '<p class="empty" style="padding:8px">Aucun ami pour le moment.</p>'}`;
     $('#nav-friends').onclick = () => { view = { kind: 'friends', tab: 'online' }; mobilePane = 'content'; render(); };
     nav.querySelectorAll('[data-mobile-tab]').forEach((b) => {
@@ -609,7 +726,7 @@ function renderSidebar() {
     ${voiceChannels.map((c) => `
       <button class="channel" data-voice="${c.id}">🔊 ${esc(c.name)}</button>
       ${srv.voice.filter((v) => v.channelId === c.id).map((v) => `
-        <div class="voice-member">${avatarHtml(v.user, true)}<span>${esc(v.user.displayName)}${crownHtml(srv, v.user.id)}</span>
+        <div class="voice-member">${avatarHtml(v.user, true)}<span data-profile="${v.user.id}">${esc(v.user.displayName)}${crownHtml(srv, v.user.id)}</span>
           <span>${v.muted ? '🔇' : ''}${v.deafened ? '🎧' : ''}</span></div>`).join('')}`).join('')}`;
   const serverSettingsBtn = $('#server-settings');
   if (serverSettingsBtn) serverSettingsBtn.onclick = () => openServerSettingsModal(srv.id);
@@ -637,7 +754,7 @@ function renderProfileBar() {
     ? `linear-gradient(rgba(0,0,0,.45), rgba(0,0,0,.45)), ${bg}` : '';
   bar.innerHTML = `
     ${avatarHtml(me, true, true)}
-    <div class="who"><b>${esc(me.displayName)}</b><span>${esc(me.username)}</span></div>
+    <div class="who" data-profile="${me.id}" title="Voir mon profil"><b>${esc(me.displayName)}</b><span>${esc(me.username)}</span></div>
     <button class="icon-btn ${muted ? 'off' : ''}" id="toggle-mute" title="Micro">${muted ? '🔇' : '🎤'}</button>
     <button class="icon-btn ${deafened ? 'off' : ''}" id="toggle-deafen" title="Casque">🎧</button>
     <button class="icon-btn" id="open-settings" title="Paramètres du profil">⚙️</button>`;
@@ -670,7 +787,7 @@ function renderTopbar() {
 
 function friendRow(f, actions = '', crown = '') {
   return `<div class="friend-row">${avatarHtml(f, false, true)}
-    <div class="who"><b>${esc(f.displayName)}${crown}</b><span>${esc(f.username)} · ${f.online ? 'En ligne' : 'Hors ligne'}</span></div>
+    <div class="who"><b data-profile="${f.id}">${esc(f.displayName)}${crown}</b><span>${esc(f.username)} · ${f.online ? 'En ligne' : 'Hors ligne'}</span></div>
     <div class="row-actions">${actions}</div></div>`;
 }
 
@@ -773,12 +890,13 @@ async function loadMessages() {
   if (!url) return;
   try {
     const data = await api(url);
+    data.messages.forEach((m) => { if (m.author) messageAuthors[m.author.id] = m.author; });
     const box = $('#messages');
     const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
     const srv = currentServer();
     box.innerHTML = data.messages.map((m) => `
       <div class="msg">${avatarHtml(m.author)}
-        <div class="body"><b>${esc(m.author ? m.author.displayName : 'Inconnu')}${m.author ? crownHtml(srv, m.author.id) : ''}</b>
+        <div class="body"><b ${m.author ? `data-profile="${m.author.id}"` : ''}>${esc(m.author ? m.author.displayName : 'Inconnu')}${m.author ? crownHtml(srv, m.author.id) : ''}</b>
           <time>${new Date(m.createdAt).toLocaleString('fr-FR')}</time>
           <p>${esc(m.text)}</p></div></div>`).join('')
       || '<p class="empty">Aucun message ici. À toi de commencer !</p>';
@@ -992,7 +1110,7 @@ function openSettingsModal(draft = null) {
     displayName: me.displayName, username: me.username,
     theme: me.theme || 'sombre-clair',
     themeColor1: me.themeColor1 || '#5865f2', themeColor2: me.themeColor2 || '#eb459e',
-    banner: me.banner || null,
+    banner: me.banner || null, bio: me.bio || '',
   };
   const usernameLocked = me.nextUsernameChangeAt && me.nextUsernameChangeAt > Date.now();
   openModal(`${modalHead('Paramètres du profil')}
@@ -1000,7 +1118,7 @@ function openSettingsModal(draft = null) {
       <div class="preview-card">
         <div class="preview-banner" id="settings-banner-preview"${bannerStyle(d.banner)}></div>
         <div class="preview-body">
-          ${avatarHtml(me)}
+          ${avatarHtml(me, false, false, false)}
           <div style="margin-top:8px"><b style="color:var(--text-strong)" id="settings-preview-name">${esc(d.displayName)}</b><br>
             <span style="color:var(--text-muted);font-size:13px">${esc(me.username)} · ${esc(me.email)}</span></div>
         </div>
@@ -1014,6 +1132,11 @@ function openSettingsModal(draft = null) {
           ? `Tu pourras le changer à partir du ${new Date(me.nextUsernameChangeAt).toLocaleDateString('fr-FR')} (une fois par semaine).`
           : "Unique pour chaque utilisateur, majuscules ou pas. Modifiable une fois par semaine."}
       </p>
+      <label for="settings-bio">Bio</label>
+      <textarea id="settings-bio" maxlength="300"
+        placeholder="Parle de toi, mets tes liens…">${esc(d.bio)}</textarea>
+      <p style="color:var(--text-faint);font-size:12px;margin-top:4px;text-align:right">
+        <span id="settings-bio-count">${d.bio.length}</span>/300</p>
       <label>Photo de profil</label>
       <input type="file" id="settings-photo" accept="image/*" class="hidden">
       <button class="btn blue" id="settings-photo-btn">Changer la photo de profil</button>
@@ -1041,13 +1164,18 @@ function openSettingsModal(draft = null) {
       <button class="btn ghost" id="settings-cancel">Annuler</button>
       <button class="btn blue" id="settings-save">Enregistrer</button>
     </footer>`, true);
-  const notice = (msg) => {
-    const el = $('#settings-notice'); el.textContent = msg; el.className = 'notice err';
+  const notice = (msg, ok = false) => {
+    const el = $('#settings-notice');
+    el.textContent = msg; el.className = 'notice ' + (ok ? 'ok' : 'err');
   };
   const capture = () => {
     d.displayName = $('#settings-display').value;
     d.username = $('#settings-username').value;
+    d.bio = $('#settings-bio').value;
     return d;
+  };
+  $('#settings-bio').oninput = (e) => {
+    $('#settings-bio-count').textContent = e.target.value.length;
   };
   const refreshBannerPreview = () => {
     $('#settings-banner-preview').style.background = bannerBackground(d.banner);
@@ -1074,7 +1202,13 @@ function openSettingsModal(draft = null) {
     });
   };
   wireBannerControls('settings', {
-    setBanner: (value) => { d.banner = value; refreshBannerPreview(); },
+    setBanner: async (value) => {
+      d.banner = value; refreshBannerPreview();
+      try {
+        state = await api('/api/profile', { method: 'PUT', body: { banner: value } });
+        render(); notice('Bannière enregistrée ✓', true);
+      } catch (ex) { notice(ex.message); }
+    },
     onError: notice,
     beforeCrop: capture,
     reopen: () => openSettingsModal(d),
@@ -1101,7 +1235,7 @@ function openSettingsModal(draft = null) {
       state = await api('/api/profile', { method: 'PUT', body: {
         displayName: d.displayName, username: d.username,
         theme: d.theme, themeColor1: d.themeColor1, themeColor2: d.themeColor2,
-        banner: d.banner } });
+        banner: d.banner, bio: d.bio } });
       applyThemeFromMe();
       closeModal(); render();
     } catch (ex) { notice(ex.message); }
@@ -1157,8 +1291,9 @@ function openServerSettingsModal(serverId, draft = null) {
       <button class="btn ghost" id="srv-cancel">Annuler</button>
       <button class="btn blue" id="srv-save">Enregistrer</button>
     </footer>`, true);
-  const notice = (msg) => {
-    const el = $('#srv-notice'); el.textContent = msg; el.className = 'notice err';
+  const notice = (msg, ok = false) => {
+    const el = $('#srv-notice');
+    el.textContent = msg; el.className = 'notice ' + (ok ? 'ok' : 'err');
   };
   const capture = () => { d.name = $('#srv-name').value; return d; };
   $('#srv-name').oninput = (e) => { $('#srv-preview-name').textContent = e.target.value; };
@@ -1170,18 +1305,34 @@ function openServerSettingsModal(serverId, draft = null) {
     capture();
     handleUpload(file, {
       shape: 'circle', gifMax: 800_000,
-      onDone: (data) => { d.icon = data; openServerSettingsModal(serverId, d); },
+      onDone: async (data) => {
+        d.icon = data;
+        try {
+          state = await api(`/api/servers/${serverId}`, { method: 'PUT', body: { icon: data } });
+          render();
+        } catch (ex) { /* l'erreur s'affichera à l'enregistrement */ }
+        openServerSettingsModal(serverId, d);
+      },
       onCancel: () => openServerSettingsModal(serverId, d),
       onError: notice,
     });
   };
-  $('#srv-icon-delete').onclick = () => {
-    capture(); d.icon = null; openServerSettingsModal(serverId, d);
+  $('#srv-icon-delete').onclick = async () => {
+    capture(); d.icon = null;
+    try {
+      state = await api(`/api/servers/${serverId}`, { method: 'PUT', body: { icon: null } });
+      render();
+    } catch { /* idem */ }
+    openServerSettingsModal(serverId, d);
   };
   wireBannerControls('srv', {
-    setBanner: (value) => {
+    setBanner: async (value) => {
       d.banner = value;
       $('#srv-banner-preview').style.background = bannerBackground(d.banner);
+      try {
+        state = await api(`/api/servers/${serverId}`, { method: 'PUT', body: { banner: value } });
+        render(); notice('Bannière enregistrée ✓', true);
+      } catch (ex) { notice(ex.message); }
     },
     onError: notice,
     beforeCrop: capture,
