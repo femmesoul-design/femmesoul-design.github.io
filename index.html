@@ -1093,7 +1093,7 @@ function wireBannerControls(prefix, { setBanner, onError, beforeCrop, reopen }) 
     if (beforeCrop) beforeCrop();
     handleUpload(file, {
       shape: 'rect', gifMax: 1_500_000,
-      onDone: (data) => { setBanner(data); reopen(); },
+      onDone: (data) => { reopen(); setBanner(data); },
       onCancel: reopen, onError,
     });
   };
@@ -1166,6 +1166,7 @@ function openSettingsModal(draft = null) {
     </footer>`, true);
   const notice = (msg, ok = false) => {
     const el = $('#settings-notice');
+    if (!el) return;
     el.textContent = msg; el.className = 'notice ' + (ok ? 'ok' : 'err');
   };
   const capture = () => {
@@ -1178,7 +1179,8 @@ function openSettingsModal(draft = null) {
     $('#settings-bio-count').textContent = e.target.value.length;
   };
   const refreshBannerPreview = () => {
-    $('#settings-banner-preview').style.background = bannerBackground(d.banner);
+    const el = $('#settings-banner-preview');
+    if (el) el.style.background = bannerBackground(d.banner);
   };
   $('#settings-display').oninput = (e) => {
     $('#settings-preview-name').textContent = e.target.value;
@@ -1293,6 +1295,7 @@ function openServerSettingsModal(serverId, draft = null) {
     </footer>`, true);
   const notice = (msg, ok = false) => {
     const el = $('#srv-notice');
+    if (!el) return;
     el.textContent = msg; el.className = 'notice ' + (ok ? 'ok' : 'err');
   };
   const capture = () => { d.name = $('#srv-name').value; return d; };
@@ -1328,7 +1331,8 @@ function openServerSettingsModal(serverId, draft = null) {
   wireBannerControls('srv', {
     setBanner: async (value) => {
       d.banner = value;
-      $('#srv-banner-preview').style.background = bannerBackground(d.banner);
+      const preview = $('#srv-banner-preview');
+      if (preview) preview.style.background = bannerBackground(d.banner);
       try {
         state = await api(`/api/servers/${serverId}`, { method: 'PUT', body: { banner: value } });
         render(); notice('Bannière enregistrée ✓', true);
