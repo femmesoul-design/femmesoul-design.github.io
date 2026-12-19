@@ -163,6 +163,13 @@
     letter-spacing: .4px; background: var(--bg-hover); color: var(--text-strong);
     border: 1px solid var(--border, rgba(255,255,255,.12)); white-space: nowrap; }
   .tag-pill img { width: 14px; height: 14px; border-radius: 3px; object-fit: cover; }
+  /* La pastille reste en ligne même dans les lignes où les span sont en bloc */
+  .friend-row .who .tag-pill, #profile-bar .who .tag-pill, .tag-row .who .tag-pill {
+    display: inline-flex; flex: none; }
+  .friend-row .who .tag-pill span, #profile-bar .who .tag-pill span { display: inline; }
+  .friend-row .who b { display: flex; align-items: center; min-width: 0; }
+  #profile-bar .who b { display: flex; align-items: center; min-width: 0; }
+  #profile-bar .who b .who-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .settings-layout { display: flex; gap: 18px; align-items: flex-start; }
   .settings-nav { display: flex; flex-direction: column; gap: 4px; min-width: 150px; }
   .settings-nav button { text-align: left; padding: 9px 12px; border-radius: 8px;
@@ -808,7 +815,7 @@ function renderProfileBar() {
     ? `linear-gradient(rgba(0,0,0,.45), rgba(0,0,0,.45)), ${bg}` : '';
   bar.innerHTML = `
     ${avatarHtml(me, true, true)}
-    <div class="who" data-profile="${me.id}" title="Voir mon profil"><b>${esc(me.displayName)}${tagHtml(me)}</b><span>${esc(me.username)}</span></div>
+    <div class="who" data-profile="${me.id}" title="Voir mon profil"><b><span class="who-name">${esc(me.displayName)}</span>${tagHtml(me)}</b><span>${esc(me.username)}</span></div>
     <button class="icon-btn ${muted ? 'off' : ''}" id="toggle-mute" title="Micro">${muted ? '🔇' : '🎤'}</button>
     <button class="icon-btn ${deafened ? 'off' : ''}" id="toggle-deafen" title="Casque">🎧</button>
     <button class="icon-btn" id="open-settings" title="Paramètres du profil">⚙️</button>`;
