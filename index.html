@@ -205,6 +205,44 @@
     border: 5px solid var(--bg-modal); position: relative; }
   .server-card-icon img { width: 100%; height: 100%; object-fit: cover; }
   .server-card-counts { color: var(--text-muted); font-size: 13px; margin-top: 4px; }
+  #invite-page { position: fixed; inset: 0; z-index: 400; display: flex;
+    align-items: center; justify-content: center; padding: 20px;
+    background: linear-gradient(160deg, #2b1055, #1a1033 60%, #12081f); }
+  .invite-card { width: min(480px, 100%); background: #1e1f22; border-radius: 16px;
+    padding: 36px 32px 28px; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,.5); }
+  .invite-icon { width: 84px; height: 84px; border-radius: 24px; margin: 0 auto 18px;
+    background: var(--accent); color: #fff; font-size: 36px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .invite-icon img { width: 100%; height: 100%; object-fit: cover; }
+  .invite-from { color: #dbdee1; font-size: 16px; }
+  .invite-name { color: #fff; font-size: 30px; font-weight: 800; margin: 8px 0 10px; }
+  .invite-counts { color: #b5bac1; font-size: 14px; margin-bottom: 26px; }
+  .invite-counts .on { color: #23a55a; }
+  .invite-btn { display: block; width: 100%; padding: 15px; border-radius: 10px;
+    font-size: 16px; font-weight: 700; margin-top: 12px; }
+  .invite-btn.join { background: #5865f2; color: #fff; }
+  .invite-btn.join:hover { background: #4752c4; }
+  .invite-btn.refuse { background: #2b2d31; color: #dbdee1; }
+  .invite-btn.refuse:hover { background: #35373c; }
+  .invite-embed { max-width: 430px; margin-top: 8px; background: #1e1f22;
+    border-radius: 14px; overflow: hidden; }
+  .invite-embed-banner { height: 92px;
+    background: linear-gradient(135deg, var(--accent), #eb459e); }
+  .invite-embed-body { padding: 0 18px 18px; }
+  .invite-embed-icon { width: 72px; height: 72px; border-radius: 20px; margin-top: -36px;
+    background: var(--accent); color: #fff; font-size: 30px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+    border: 5px solid #1e1f22; }
+  .invite-embed-icon img { width: 100%; height: 100%; object-fit: cover; }
+  .invite-embed-name { color: #fff; font-size: 21px; font-weight: 800; margin-top: 10px; }
+  .invite-embed-counts { color: #b5bac1; font-size: 13.5px; margin-top: 4px; }
+  .invite-embed-counts .on { color: #23a55a; }
+  .invite-embed-desc { color: #dbdee1; font-size: 14.5px; margin-top: 10px;
+    white-space: pre-wrap; word-break: break-word; }
+  .invite-embed-btn { display: block; width: 100%; margin-top: 16px; padding: 13px;
+    border-radius: 9px; font-size: 15px; font-weight: 700; background: #248046; color: #fff; }
+  .invite-embed-btn:hover { background: #1a6334; }
+  .msg-text a { color: var(--link); word-break: break-all; }
   .server-card-btn { width: 100%; margin-top: 16px; padding: 12px; border-radius: 8px;
     font-weight: 700; font-size: 15px; }
   .server-card-btn.join { background: #248046; color: #fff; }
@@ -737,6 +775,14 @@ function findUser(userId) {
   }
   return messageAuthors[userId] || null;
 }
+const INVITE_LINK_RE = /https?:\/\/[^\s<]+?[?&]invite=([A-Za-z0-9_-]+)/g;
+const linkifyText = (text) => esc(text).replace(
+  /https?:\/\/[^\s<]+/g,
+  (url) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`);
+const inviteTokensIn = (text) => {
+  if (!text) return [];
+  return [...text.matchAll(INVITE_LINK_RE)].map((m) => m[1]).slice(0, 3);
+};
 const linkifyBio = (bio) => esc(bio).replace(
   /https?:\/\/[^\s<]+/g,
   (url) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`);
@@ -827,6 +873,7 @@ async function openServerTagModal(serverId) {
         <div class="server-card-counts">
           🟢 ${srv.onlineCount} en ligne · ⚪ ${srv.memberCount} membre${srv.memberCount > 1 ? 's' : ''}${since ? `<br>depuis ${since}` : ''}
         </div>
+        ${srv.description ? `<div class="invite-embed-desc">${esc(srv.description)}</div>` : ''}
         <button type="button" id="server-card-action"
           class="server-card-btn ${srv.isMember ? 'go' : 'join'}">
           ${srv.isMember ? 'Aller au serveur' : 'Rejoindre le serveur'}</button>
@@ -904,11 +951,118 @@ $('#auth-form').addEventListener('submit', async (e) => {
   }
 });
 
+let invitePageShown = false;
 function enterApp() {
   applyThemeFromMe();
   $('#auth').classList.add('hidden');
   $('#app').classList.remove('hidden');
   render();
+  const token = new URLSearchParams(location.search).get('invite');
+  if (token && !invitePageShown) {
+    invitePageShown = true;
+    showInvitePage(token);
+  }
+}
+function goToServer(serverId) {
+  const srv = state.servers.find((x) => x.id === serverId);
+  if (!srv) return;
+  const firstText = srv.channels.find((c) => c.type === 'text');
+  view = { kind: 'server', serverId: srv.id, channelId: firstText && firstText.id };
+  mobilePane = 'content';
+  render(); loadMessages();
+}
+function clearInviteFromUrl() {
+  if (location.search.includes('invite=')) {
+    history.replaceState(null, '', location.pathname);
+  }
+}
+const inviteCountsHtml = (srv) =>
+  `<span class="on">●</span> ${srv.onlineCount} en ligne · ⚪ ${srv.memberCount} membre${srv.memberCount > 1 ? 's' : ''}`;
+const serverIconHtml = (srv, cls) => `<div class="${cls}">${srv.icon
+  ? `<img src="${srv.icon}" alt="">`
+  : esc((srv.name || '?').trim().charAt(0).toUpperCase())}</div>`;
+async function joinViaInvite(token) {
+  state = await api(`/api/invite/${token}/join`, { method: 'POST', body: {} });
+  companionReact('join', 'happy', 'plus de temps à deux, darling ?');
+  return state.joinedServerId;
+}
+async function showInvitePage(token) {
+  let data;
+  try {
+    data = await api(`/api/invite/${token}`);
+  } catch (ex) {
+    clearInviteFromUrl();
+    alert(ex.message);
+    return;
+  }
+  const srv = data.server;
+  const from = data.inviter
+    ? `${esc(data.inviter.displayName)} (${esc(data.inviter.username)}) t'a invité(e) à rejoindre`
+    : 'Tu es invité(e) à rejoindre';
+  const page = document.createElement('div');
+  page.id = 'invite-page';
+  page.innerHTML = `<div class="invite-card">
+    ${serverIconHtml(srv, 'invite-icon')}
+    <div class="invite-from">${from}</div>
+    <div class="invite-name">${esc(srv.name)}</div>
+    <div class="invite-counts">${inviteCountsHtml(srv)}</div>
+    <button type="button" class="invite-btn join" id="invite-accept">
+      ${srv.isMember ? 'Aller sur le serveur' : 'Rejoindre'}</button>
+    <button type="button" class="invite-btn refuse" id="invite-refuse">Refuser</button>
+    <p class="notice err hidden" id="invite-error"></p>
+  </div>`;
+  document.body.appendChild(page);
+  page.querySelector('#invite-refuse').onclick = () => {
+    page.remove();
+    clearInviteFromUrl();
+    view = { kind: 'friends', tab: 'online' };
+    mobilePane = 'list';
+    render();
+  };
+  page.querySelector('#invite-accept').onclick = async () => {
+    try {
+      const serverId = srv.isMember ? srv.id : await joinViaInvite(token);
+      page.remove();
+      clearInviteFromUrl();
+      goToServer(serverId);
+    } catch (ex) {
+      const el = page.querySelector('#invite-error');
+      el.textContent = ex.message; el.classList.remove('hidden');
+    }
+  };
+}
+const inviteEmbedCache = new Map();
+async function fillInviteEmbed(slot, token) {
+  let data = inviteEmbedCache.get(token);
+  if (!data) {
+    try {
+      data = await api(`/api/invite/${token}`);
+      inviteEmbedCache.set(token, data);
+    } catch { return; }
+  }
+  if (!slot.isConnected) return;
+  const srv = data.server;
+  const since = srv.createdAt
+    ? new Date(srv.createdAt).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
+    : null;
+  slot.innerHTML = `<div class="invite-embed">
+    <div class="invite-embed-banner"${bannerStyle(srv.banner)}></div>
+    <div class="invite-embed-body">
+      ${serverIconHtml(srv, 'invite-embed-icon')}
+      <div class="invite-embed-name">${esc(srv.name)}${tagPillHtml(srv.tagText, srv.tagBadge)}</div>
+      <div class="invite-embed-counts">${inviteCountsHtml(srv)}${since ? `<br>depuis ${since}` : ''}</div>
+      ${srv.description ? `<div class="invite-embed-desc">${esc(srv.description)}</div>` : ''}
+      <button type="button" class="invite-embed-btn">
+        ${srv.isMember ? 'Aller sur le serveur' : 'Rejoindre le serveur'}</button>
+    </div>
+  </div>`;
+  slot.querySelector('.invite-embed-btn').onclick = async () => {
+    try {
+      const serverId = srv.isMember ? srv.id : await joinViaInvite(token);
+      inviteEmbedCache.delete(token);
+      goToServer(serverId);
+    } catch (ex) { alert(ex.message); }
+  };
 }
 
 /* ---------------- Rendu principal ---------------- */
@@ -1146,8 +1300,9 @@ function renderSidebar() {
     <div class="server-head"><b>${esc(srv.name)}</b>
       ${isOwner ? '<button class="icon-btn" id="server-settings" title="Paramètres du serveur">⚙️</button>' : ''}
     </div>
-    <div style="padding:0 8px 2px;font-size:12px;color:var(--text-faint)">Code d'invitation :
-      <button id="copy-invite" title="Copier" style="color:var(--link);font-weight:700">${esc(srv.inviteCode)}</button>
+    <div style="padding:2px 8px 4px">
+      <button id="copy-invite" title="Copier un lien d'invitation"
+        style="color:var(--link);font-weight:700;font-size:13px">🔗 Copier le lien d'invitation</button>
     </div>
     ${orphanChannels.map(channelHtml).join('')}
     ${categories.map((cat) => `
@@ -1161,8 +1316,12 @@ function renderSidebar() {
   const serverSettingsBtn = $('#server-settings');
   if (serverSettingsBtn) serverSettingsBtn.onclick = () => openServerSettingsModal(srv.id);
   $('#copy-invite').onclick = async () => {
-    try { await navigator.clipboard.writeText(srv.inviteCode); $('#copy-invite').textContent = 'copié !'; }
-    catch { /* presse-papiers indisponible */ }
+    try {
+      const data = await api(`/api/servers/${srv.id}/invite-link`, { method: 'POST', body: {} });
+      const link = location.origin + location.pathname + '?invite=' + data.token;
+      await navigator.clipboard.writeText(link);
+      $('#copy-invite').textContent = '🔗 Lien copié !';
+    } catch { $('#copy-invite').textContent = '🔗 Copie impossible'; }
     setTimeout(render, 1200);
   };
   nav.querySelectorAll('[data-channel]').forEach((b) => {
@@ -1385,7 +1544,9 @@ async function loadMessages() {
           <b ${m.author ? `data-profile="${m.author.id}"` : ''}>${esc(m.author ? m.author.displayName : 'Inconnu')}${m.author ? crownHtml(srv, m.author.id) : ''}${tagHtml(m.author)}</b>
           <time>${new Date(m.createdAt).toLocaleString('fr-FR')}</time>
           ${m.forwarded ? '<div class="msg-forwarded">↪ Transféré</div>' : ''}
-          ${m.text ? `<p class="msg-text">${esc(m.text)}${m.editedAt ? '<span class="msg-edited">(modifié)</span>' : ''}</p>` : ''}
+          ${m.text ? `<p class="msg-text">${linkifyText(m.text)}${m.editedAt ? '<span class="msg-edited">(modifié)</span>' : ''}</p>` : ''}
+          ${inviteTokensIn(m.text).map((t) =>
+            `<div class="invite-embed-slot" data-invite-embed="${t}"></div>`).join('')}
           ${m.image ? `<img class="msg-image" src="${m.image}" alt="Image envoyée" title="Cliquer pour agrandir / copier">` : ''}
           ${(m.reactions && m.reactions.length) ? `<div class="msg-reactions">
             ${m.reactions.map((r) => `<button type="button" class="reaction-pill ${r.mine ? 'mine' : ''}"
@@ -1396,6 +1557,9 @@ async function loadMessages() {
         </div></div>`).join('')
       || '<p class="empty">Aucun message ici. À toi de commencer !</p>';
     wireMessageActions(box);
+    box.querySelectorAll('[data-invite-embed]').forEach((slot) => {
+      fillInviteEmbed(slot, slot.dataset.inviteEmbed);
+    });
     box.querySelectorAll('.msg-image').forEach((img) => {
       img.onclick = () => openImageModal(img.src);
     });
@@ -2328,13 +2492,13 @@ function openServerModal() {
   openModal(`${modalHead('Créer ton serveur')}
     <div class="body">
       <p style="color:var(--text-muted);font-size:14px">Ton serveur aura un salon textuel <b>#general</b>
-        et un salon vocal <b>Général</b>, plus un code d'invitation à partager.</p>
+        et un salon vocal <b>Général</b>, plus un lien d'invitation à partager.</p>
       <label for="server-name">Nom du serveur</label>
       <input id="server-name" placeholder="Mon serveur">
       <p class="notice err hidden" id="server-error"></p>
       <hr style="border-color:var(--border);margin:20px 0">
-      <label for="join-code">Ou rejoindre avec un code d'invitation</label>
-      <input id="join-code" placeholder="Code reçu d'un ami">
+      <label for="join-code">Ou rejoindre avec un lien ou un code d'invitation</label>
+      <input id="join-code" placeholder="Lien ou code reçu d'un ami">
     </div>
     <footer>
       <button class="btn ghost" id="join-server">Rejoindre</button>
@@ -2354,7 +2518,11 @@ function openServerModal() {
   };
   $('#join-server').onclick = async () => {
     try {
-      const data = await api('/api/servers/join', { method: 'POST', body: { code: $('#join-code').value } });
+      const raw = $('#join-code').value.trim();
+      const tokenMatch = raw.match(/[?&]invite=([A-Za-z0-9_-]+)/);
+      const data = tokenMatch
+        ? await api(`/api/invite/${tokenMatch[1]}/join`, { method: 'POST', body: {} })
+        : await api('/api/servers/join', { method: 'POST', body: { code: raw } });
       state = data;
       companionReact('join', 'happy', 'plus de temps à deux, darling ?');
       const srv = state.servers.find((s) => s.id === data.joinedServerId);
@@ -2922,6 +3090,7 @@ function openServerSettingsModal(serverId, draft = null, tab = 'profil') {
   const srv = state.servers.find((x) => x.id === serverId);
   if (!srv || srv.ownerId !== state.me.id) return;
   const d = draft || { name: srv.name, icon: srv.icon || null, banner: srv.banner || null,
+    description: srv.description || '',
     tagText: srv.tagText || '', tagBadge: srv.tagBadge || null };
   if (tab === 'tag') {
     openModal(`${modalHead('Paramètres du serveur')}
@@ -3032,11 +3201,14 @@ function openServerSettingsModal(serverId, draft = null, tab = 'profil') {
         <div class="preview-body">
           <div class="server-icon-big" id="srv-icon-preview">${iconHtml}</div>
           <div style="margin-top:8px"><b style="color:var(--text-strong)" id="srv-preview-name">${esc(d.name)}</b><br>
-            <span style="color:var(--text-muted);font-size:13px">${srv.members.length} membre${srv.members.length > 1 ? 's' : ''} · code d'invitation ${esc(srv.inviteCode)}</span></div>
+            <span style="color:var(--text-muted);font-size:13px">${srv.members.length} membre${srv.members.length > 1 ? 's' : ''}</span></div>
         </div>
       </div>
       <label for="srv-name">Nom du serveur</label>
       <input id="srv-name" value="${esc(d.name)}">
+      <label for="srv-description">Description du serveur</label>
+      <input id="srv-description" maxlength="300" value="${esc(d.description || '')}"
+        placeholder="Ex : Serveur communautaire entre amis">
       <label>Icône du serveur</label>
       <div class="banner-actions">
         <input type="file" id="srv-icon-file" accept="image/*" class="hidden">
@@ -3064,7 +3236,11 @@ function openServerSettingsModal(serverId, draft = null, tab = 'profil') {
     if (!el) return;
     el.textContent = msg; el.className = 'notice ' + (ok ? 'ok' : 'err');
   };
-  const capture = () => { if ($('#srv-name')) d.name = $('#srv-name').value; return d; };
+  const capture = () => {
+    if ($('#srv-name')) d.name = $('#srv-name').value;
+    if ($('#srv-description')) d.description = $('#srv-description').value;
+    return d;
+  };
   wireSettingsNav((next) => { capture(); openServerSettingsModal(serverId, d, next); });
   $('#srv-name').oninput = (e) => { $('#srv-preview-name').textContent = e.target.value; };
   $('#srv-cancel').onclick = closeModal;
@@ -3113,7 +3289,8 @@ function openServerSettingsModal(serverId, draft = null, tab = 'profil') {
     capture();
     try {
       state = await api(`/api/servers/${serverId}`, { method: 'PUT', body: {
-        name: d.name, icon: d.icon, banner: d.banner } });
+        name: d.name, icon: d.icon, banner: d.banner,
+        description: d.description || null } });
       closeModal(); render();
     } catch (ex) { notice(ex.message); }
   };
