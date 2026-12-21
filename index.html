@@ -1128,9 +1128,10 @@ function renderSidebar() {
     return;
   }
   const categories = srv.categories || [];
-  const uncategorized = srv.channels.filter((c) => !c.categoryId);
-  const textChannels = uncategorized.filter((c) => c.type === 'text');
-  const voiceChannels = uncategorized.filter((c) => c.type === 'voice');
+  const channelsOf = (cat) => srv.channels.filter((c) =>
+    c.categoryId === cat.id || (!c.categoryId && cat.kind === c.type));
+  const orphanChannels = srv.channels.filter((c) => !c.categoryId &&
+    !categories.some((cat) => cat.kind === c.type));
   const isOwner = srv.ownerId === state.me.id;
   const channelHtml = (c) => c.type === 'text'
     ? `<button class="channel ${view.channelId === c.id ? 'active' : ''}" data-channel="${c.id}">
@@ -1148,10 +1149,7 @@ function renderSidebar() {
     <div style="padding:0 8px 2px;font-size:12px;color:var(--text-faint)">Code d'invitation :
       <button id="copy-invite" title="Copier" style="color:var(--link);font-weight:700">${esc(srv.inviteCode)}</button>
     </div>
-    ${textChannels.length ? `<div class="section-title"><span>Salons textuels</span></div>
-    ${textChannels.map(channelHtml).join('')}` : ''}
-    ${voiceChannels.length ? `<div class="section-title"><span>Salons vocaux</span></div>
-    ${voiceChannels.map(channelHtml).join('')}` : ''}
+    ${orphanChannels.map(channelHtml).join('')}
     ${categories.map((cat) => `
       <div class="section-title category-title ${collapsedCategories.has(cat.id) ? 'collapsed' : ''}"
            data-category="${cat.id}" title="${esc(cat.name)}">
@@ -1159,7 +1157,7 @@ function renderSidebar() {
         ${isOwner ? `<button data-add-in-category="${cat.id}" data-category-kind="${cat.kind || ''}" title="Créer un salon dans cette catégorie">+</button>` : ''}
       </div>
       ${collapsedCategories.has(cat.id) ? '' :
-        srv.channels.filter((c) => c.categoryId === cat.id).map(channelHtml).join('')}`).join('')}`;
+        channelsOf(cat).map(channelHtml).join('')}`).join('')}`;
   const serverSettingsBtn = $('#server-settings');
   if (serverSettingsBtn) serverSettingsBtn.onclick = () => openServerSettingsModal(srv.id);
   $('#copy-invite').onclick = async () => {
@@ -1195,12 +1193,16 @@ function renderSidebar() {
         c.id === (channelBtn.dataset.channel || channelBtn.dataset.voice));
       openSimpleMenu([
         { label: '✏️ Modifier le salon', action: () => openEditChannelModal(srv, channel) },
+        { label: '🗑️ Supprimer le salon', danger: true,
+          action: () => openDeleteChannelModal(srv, channel) },
       ], e.clientX, e.clientY);
     } else if (categoryEl) {
       const cat = categories.find((c) => c.id === categoryEl.dataset.category);
       openSimpleMenu([
         { label: '✏️ Modifier la catégorie', action: () => openEditCategoryModal(srv, cat) },
-        { label: '➕ Créer un salon', action: () => openChannelModal(srv, null, cat.id) },
+        { label: '➕ Créer un salon', action: () => openChannelModal(srv, cat.kind || null, cat.id) },
+        { label: '🗑️ Supprimer la catégorie', danger: true,
+          action: () => openDeleteCategoryModal(srv, cat) },
       ], e.clientX, e.clientY);
     } else {
       openSimpleMenu([
@@ -2394,6 +2396,7 @@ function openChannelModal(srv, type, categoryId = null) {
       </select>
       <label for="channel-category">Catégorie</label>
       <select id="channel-category">
+        <option value="">Aucune catégorie</option>
         ${categories.map((c) => `<option value="${c.id}" ${c.id === (categoryId || (categories.find((k) => k.kind === (type === 'voice' ? 'voice' : 'text')) || {}).id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
       </select>
       <p class="notice err hidden" id="channel-error"></p>
@@ -2448,6 +2451,7 @@ function openEditChannelModal(srv, channel) {
       <input id="channel-name" value="${esc(channel.name)}">
       <label for="channel-category">Catégorie</label>
       <select id="channel-category">
+        <option value="" ${!channel.categoryId ? 'selected' : ''}>Aucune catégorie</option>
         ${categories.map((c) => `<option value="${c.id}" ${c.id === channel.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
       </select>
       <p class="notice err hidden" id="channel-error"></p>
@@ -2468,6 +2472,57 @@ function openEditChannelModal(srv, channel) {
   };
 }
 
+function openDeleteChannelModal(srv, channel) {
+  openModal(`${modalHead('Supprimer le salon')}
+    <div class="body">
+      <p>Supprimer ${channel.type === 'voice' ? '🔊' : '#'} <b>${esc(channel.name)}</b> ?
+      ${channel.type === 'voice'
+        ? 'Les personnes dedans seront déconnectées du vocal.'
+        : 'Tous ses messages seront supprimés.'} C\'est définitif.</p>
+      <p class="notice err hidden" id="delete-error"></p>
+    </div>
+    <footer><button class="btn ghost" id="delete-cancel">Annuler</button>
+      <button class="btn danger" id="delete-confirm">Supprimer</button></footer>`);
+  $('#delete-cancel').onclick = closeModal;
+  $('#delete-confirm').onclick = async () => {
+    try {
+      state = await api(`/api/servers/${srv.id}/channels/${channel.id}`,
+        { method: 'DELETE' });
+      closeModal();
+      if (view.kind === 'server' && view.serverId === srv.id &&
+          view.channelId === channel.id) {
+        const next = currentServer();
+        const first = next && next.channels.find((c) => c.type === 'text');
+        view.channelId = first ? first.id : null;
+        render(); loadMessages();
+      } else render();
+    } catch (ex) {
+      const el = $('#delete-error'); el.textContent = ex.message;
+      el.classList.remove('hidden');
+    }
+  };
+}
+function openDeleteCategoryModal(srv, cat) {
+  openModal(`${modalHead('Supprimer la catégorie')}
+    <div class="body">
+      <p>Supprimer la catégorie <b>${esc(cat.name)}</b> ?
+      Ses salons sont conservés et rangés ailleurs.</p>
+      <p class="notice err hidden" id="delete-error"></p>
+    </div>
+    <footer><button class="btn ghost" id="delete-cancel">Annuler</button>
+      <button class="btn danger" id="delete-confirm">Supprimer</button></footer>`);
+  $('#delete-cancel').onclick = closeModal;
+  $('#delete-confirm').onclick = async () => {
+    try {
+      state = await api(`/api/servers/${srv.id}/categories/${cat.id}`,
+        { method: 'DELETE' });
+      closeModal(); render();
+    } catch (ex) {
+      const el = $('#delete-error'); el.textContent = ex.message;
+      el.classList.remove('hidden');
+    }
+  };
+}
 function openEditCategoryModal(srv, cat) {
   openModal(`${modalHead('Modifier la catégorie')}
     <div class="body">
