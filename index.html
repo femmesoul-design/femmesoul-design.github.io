@@ -352,6 +352,7 @@
     .call-tiles.count-3 .call-tile:first-child { width: calc(50% - 9px); }
   }
   .call-tile.speaking { border-color: #23a55a; }
+  .voice-member.speaking .avatar { box-shadow: 0 0 0 2px #23a55a; }
   .call-tile .avatar { width: clamp(80px, 16vh, 150px); height: clamp(80px, 16vh, 150px); font-size: 48px; }
   .call-tile-video { position: absolute; inset: 0; }
   .call-tile-video video { width: 100%; height: 100%; object-fit: contain; background: #000; }
@@ -1311,7 +1312,7 @@ function renderSidebar() {
         <span class="hash">#</span> ${esc(c.name)}</button>`
     : `<button class="channel" data-voice="${c.id}">🔊 ${esc(c.name)}</button>
       ${srv.voice.filter((v) => v.channelId === c.id).map((v) => `
-        <div class="voice-member">${avatarHtml(v.user, true)}<span data-profile="${v.user.id}">${esc(v.user.displayName)}${crownHtml(srv, v.user.id)}${tagHtml(v.user)}</span>
+        <div class="voice-member ${speakingUsers.has(v.user.id) ? 'speaking' : ''}" data-tile="${v.user.id}">${avatarHtml(v.user, true)}<span data-profile="${v.user.id}">${esc(v.user.displayName)}${crownHtml(srv, v.user.id)}${tagHtml(v.user)}</span>
           <span>${v.muted ? '🔇' : ''}${v.deafened ? '🎧' : ''}</span></div>`).join('')}`;
   nav.innerHTML = `
     ${srv.banner ? `<div class="server-banner"${bannerStyle(srv.banner)}>
@@ -2017,6 +2018,9 @@ async function ensureMic() {
     muted = true;
   }
   rtcApplyMute();
+  if (state && rtc.localStream.getAudioTracks().length) {
+    watchSpeaking(rtc.localStream, state.me.id); // son propre anneau vert
+  }
   return rtc.localStream;
 }
 function rtcApplyMute() {
@@ -2327,7 +2331,7 @@ function watchSpeaking(stream, userId) {
     source.connect(analyser);
     const data = new Uint8Array(analyser.frequencyBinCount);
     const tick = () => {
-      if (!rtc.peers.has(userId)) return;
+      if (!rtc.peers.has(userId) && !(state && userId === state.me.id && rtc.room)) return;
       analyser.getByteFrequencyData(data);
       const level = data.reduce((a, b) => a + b, 0) / data.length;
       const speaking = level > 12;
@@ -2355,7 +2359,7 @@ function tileBannerStyle(user) {
 function callTileHtml(user, isMe) {
   const peer = isMe ? null : rtc.peers.get(user.id);
   const sharing = isMe ? rtc.sharing : !!(peer && peer.sharing);
-  return `<div class="call-tile ${sharing ? 'sharing' : ''}" data-tile="${user.id}"${tileBannerStyle(user)}>
+  return `<div class="call-tile ${sharing ? 'sharing' : ''} ${speakingUsers.has(user.id) ? 'speaking' : ''}" data-tile="${user.id}"${tileBannerStyle(user)}>
     ${sharing ? '<span class="live-badge">EN DIRECT</span>' : ''}
     <div class="call-tile-video" data-video-for="${user.id}"></div>
     <div class="call-tile-avatar">${avatarHtml(user, false, false, false)}</div>
@@ -2480,9 +2484,9 @@ function openUserVolumeMenu(userId, x, y) {
   $('#vol-profile').onclick = () => { closeContextMenu(); openProfileModal(userId); };
 }
 document.addEventListener('contextmenu', (e) => {
-  const avatar = e.target.closest('.avatar[data-profile]');
-  if (!avatar || !state) return;
-  const userId = avatar.dataset.profile;
+  const target = e.target.closest('.call-tile[data-tile], .voice-member[data-tile], .avatar[data-profile]');
+  if (!target || !state) return;
+  const userId = target.dataset.tile || target.dataset.profile;
   if (userId === state.me.id) return;
   e.preventDefault();
   e.stopPropagation();
