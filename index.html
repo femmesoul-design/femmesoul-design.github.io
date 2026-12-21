@@ -633,7 +633,7 @@ let messageAuthors = {};
 const API_BASE = location.hostname.endsWith('.github.io')
   ? 'https://lust.femmesoul-design.workers.dev'
   : '';
-async function api(path, options = {}) {
+async function api(path, options = {}, retried = false) {
   const token = localStorage.getItem('lust_token');
   let res;
   try {
@@ -648,8 +648,19 @@ async function api(path, options = {}) {
     throw new Error('Le serveur Lust ne répond pas pour le moment. Réessaie dans un instant.');
   }
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && token && !retried &&
+      path !== '/api/login' && path !== '/api/register') {
+    // Jeton de session périmé (ou écrasé par erreur) : on le jette et
+    // on réessaie avec le cookie de session, qui est souvent encore bon.
+    localStorage.removeItem('lust_token');
+    return api(path, options, true);
+  }
   if (!res.ok) throw new Error(data.error || 'Une erreur est survenue.');
-  if (data.token) localStorage.setItem('lust_token', data.token);
+  // Seules la connexion et l'inscription donnent un jeton de session.
+  // (Un lien d'invitation a aussi un « token » : ne jamais l'écraser !)
+  if (data.token && (path === '/api/login' || path === '/api/register')) {
+    localStorage.setItem('lust_token', data.token);
+  }
   return data;
 }
 
@@ -1318,7 +1329,7 @@ function renderSidebar() {
   $('#copy-invite').onclick = async () => {
     try {
       const data = await api(`/api/servers/${srv.id}/invite-link`, { method: 'POST', body: {} });
-      const link = location.origin + location.pathname + '?invite=' + data.token;
+      const link = location.origin + location.pathname + '?invite=' + data.inviteToken;
       await navigator.clipboard.writeText(link);
       $('#copy-invite').textContent = '🔗 Lien copié !';
     } catch { $('#copy-invite').textContent = '🔗 Copie impossible'; }
