@@ -359,7 +359,7 @@
   .styled-name { font-weight: 800; }
   .styled-name.fx-uni { color: var(--nc, inherit); }
   .styled-name.fx-degrade, .styled-name.fx-gelatine, .styled-name.fx-prisme {
-    background: linear-gradient(90deg, var(--nc, #f23fa5), var(--nc2, #5865f2));
+    background: linear-gradient(to right, var(--nc, #f23fa5) 0%, var(--nc2, #5865f2) 100%);
     -webkit-background-clip: text; background-clip: text; color: transparent; }
   .styled-name.fx-prisme {
     background: linear-gradient(90deg, #ff3355, #f26522, #e8b93e, #3ba55d, #33ccff, #9b59f5, #ff3355);
@@ -679,6 +679,7 @@ let state = null;              // état renvoyé par le serveur
 let view = { kind: 'friends', tab: 'online' }; // friends | dm | server
 let mobilePane = 'list'; // téléphone : 'list' (messages) ou 'content' (discussion)
 let muted = false, deafened = false, voiceWhere = null;
+let modMuted = false, modDeafened = false;
 let messageAuthors = {};
 
 // Sur GitHub Pages (.io), l'interface appelle le serveur Lust hébergé
@@ -847,6 +848,20 @@ function styledNameHtml(displayName, ns) {
   if (!ns || (ns.font === 'defaut' && ns.effect === 'uni' && !ns.color)) return esc(displayName);
   return `<span class="styled-name fx-${esc(ns.effect || 'uni')}" style="${esc(nameStyleCss(ns))}">${esc(displayName)}</span>`;
 }
+const ROLE_PERMISSIONS = [
+  ['gerer-serveur', 'Gérer le serveur', 'Modifier le nom, l\'icône, la bannière et le tag du serveur.'],
+  ['gerer-roles', 'Gérer les rôles', 'Créer, modifier et attribuer les rôles (sauf administrateur).'],
+  ['gerer-salons', 'Gérer les salons', 'Créer, renommer et supprimer les salons et catégories.'],
+  ['expulser', 'Expulser des membres', 'Retirer un membre du serveur (il pourra revenir avec une invitation).'],
+  ['bannir', 'Bannir des membres', 'Bannir définitivement un membre, et débannir.'],
+  ['mute-vocal', 'Mute des membres', 'Couper le micro d\'un membre en vocal.'],
+  ['sourdine-vocal', 'Mettre en sourdine des membres', 'Mettre un membre en sourdine en vocal.'],
+  ['supprimer-messages', 'Supprimer des messages', 'Supprimer les messages des autres membres.'],
+  ['administrateur', 'Administrateur', 'Tous les pouvoirs, comme le créateur (sauf supprimer le serveur).'],
+];
+function myPerm(srv, perm) {
+  return !!srv && (srv.myPermissions || []).includes(perm);
+}
 function memberRoles(srv, user) {
   if (!srv || !srv.roles || !user) return [];
   const member = srv.members.find((m) => m.id === user.id);
@@ -946,10 +961,13 @@ function openProfileModal(userId) {
       <div class="profile-pop-banner"${bannerStyle(user.banner)}></div>
       <div class="profile-pop-head">
         ${avatarHtml(user, false, true, false)}
-        <div class="profile-pop-name">${nameHtml(user)}${crownHtml(srv, user.id)}${tagHtml(user)}</div>
+        <div class="profile-pop-name">${nameHtml(user, srv)}${crownHtml(srv, user.id)}${tagHtml(user)}</div>
         <div class="profile-pop-username">${esc(user.username)} · ${user.online ? '🟢 En ligne' : '⚪ Hors ligne'}</div>
         <div class="profile-pop-actions">${actions}</div>
         ${user.bio ? `<div class="profile-pop-bio">${linkifyBio(user.bio)}</div>` : ''}
+        ${srv && memberRoles(srv, user).length ? `<div style="margin-top:10px">
+          <div style="color:var(--text-muted);font-size:12px;font-weight:800;margin-bottom:4px">RÔLES</div>
+          ${memberRoles(srv, user).map(rolePillHtml).join('')}</div>` : ''}
         ${since ? `<div class="profile-pop-since"><b>Membre depuis</b>${since}</div>` : ''}
         <p class="notice hidden" id="profile-notice"></p>
       </div>
@@ -1412,7 +1430,7 @@ function renderSidebar() {
     c.categoryId === cat.id || (!c.categoryId && cat.kind === c.type));
   const orphanChannels = srv.channels.filter((c) => !c.categoryId &&
     !categories.some((cat) => cat.kind === c.type));
-  const isOwner = srv.ownerId === state.me.id;
+  const isOwner = srv.ownerId === state.me.id || myPerm(srv, 'gerer-salons');
   const channelHtml = (c) => c.type === 'text'
     ? `<button class="channel ${view.channelId === c.id ? 'active' : ''}" data-channel="${c.id}">
         <span class="hash">#</span> ${esc(c.name)}</button>`
@@ -1443,7 +1461,7 @@ function renderSidebar() {
     const rect = e.currentTarget.getBoundingClientRect();
     openSimpleMenu([
       { label: '👥 Inviter sur le serveur', action: () => openInviteModal(srv) },
-      ...(isOwner ? [{ label: '⚙️ Paramètres',
+      ...((srv.ownerId === state.me.id || myPerm(srv, 'gerer-serveur') || myPerm(srv, 'gerer-roles') || myPerm(srv, 'bannir')) ? [{ label: '⚙️ Paramètres',
         action: () => openServerSettingsModal(srv.id) }] : []),
       { label: '🚪 Quitter le serveur', danger: true,
         action: () => openLeaveServerModal(srv) },
@@ -1957,7 +1975,7 @@ function openMessageMenu(msg, x, y) {
   closeContextMenu();
   const srv = currentServer();
   const isMine = msg.author && msg.author.id === state.me.id;
-  const isAdmin = srv && srv.ownerId === state.me.id;
+  const isAdmin = srv && (srv.ownerId === state.me.id || myPerm(srv, 'supprimer-messages'));
   const menu = document.createElement('div');
   menu.id = 'context-menu';
   menu.innerHTML = `
@@ -2062,7 +2080,21 @@ async function leaveVoice() {
   voiceWhere = null;
   render();
 }
+function syncModVoice() {
+  if (!voiceWhere || !state) { modMuted = false; modDeafened = false; return; }
+  const srv = state.servers.find((x) => x.id === voiceWhere.serverId);
+  const me = srv && srv.members.find((m) => m.id === state.me.id);
+  const nextMuted = !!(me && me.modMuted);
+  const nextDeafened = !!(me && me.modDeafened);
+  if (nextMuted !== modMuted || nextDeafened !== modDeafened) {
+    modMuted = nextMuted; modDeafened = nextDeafened;
+    rtcApplyMute();
+    if (modMuted) toast('Un modérateur a coupé ton micro 🔇');
+    if (modDeafened) toast('Un modérateur t\'a mis en sourdine 🎧');
+  }
+}
 function renderVoicePanel() {
+  syncModVoice();
   const panel = $('#voice-panel');
   if (!voiceWhere) { panel.classList.add('hidden'); panel.innerHTML = ''; return; }
   const srv = state.servers.find((s) => s.id === voiceWhere.serverId);
@@ -2113,11 +2145,11 @@ function applyPeerVolume(userId) {
   const v = volumeFor(userId);
   if (peer.micAudio) {
     peer.micAudio.volume = Math.min(1, v.mic);
-    peer.micAudio.muted = deafened || v.muted;
+    peer.micAudio.muted = deafened || modDeafened || v.muted;
   }
   if (peer.screenAudio) {
     peer.screenAudio.volume = Math.min(1, v.stream);
-    peer.screenAudio.muted = deafened || v.muted;
+    peer.screenAudio.muted = deafened || modDeafened || v.muted;
   }
 }
 async function rtcSignal(to, kind, payload) {
@@ -2147,7 +2179,7 @@ async function ensureMic() {
 }
 function rtcApplyMute() {
   if (rtc.localStream) {
-    rtc.localStream.getAudioTracks().forEach((t) => { t.enabled = !muted && !deafened; });
+    rtc.localStream.getAudioTracks().forEach((t) => { t.enabled = !muted && !deafened && !modMuted && !modDeafened; });
   }
   rtc.peers.forEach((peer, userId) => applyPeerVolume(userId));
 }
@@ -2597,6 +2629,14 @@ async function syncVoicePresence() {
 // Clic droit sur un utilisateur : volume micro/stream, mute pour moi (3e capture)
 function openUserVolumeMenu(userId, x, y) {
   const user = findUser(userId);
+  const srv = currentServer();
+  const target = srv && srv.members.find((m) => m.id === userId);
+  const canModerate = srv && target && userId !== srv.ownerId && userId !== state.me.id;
+  const moderationHtml = canModerate ? `
+    ${myPerm(srv, 'mute-vocal') ? `<button type="button" class="item" data-moderate="voice-mute">${target.modMuted ? '🎤 Réactiver son micro' : '🔇 Mute le membre (vocal)'}</button>` : ''}
+    ${myPerm(srv, 'sourdine-vocal') ? `<button type="button" class="item" data-moderate="voice-deafen">${target.modDeafened ? '🎧 Retirer la sourdine' : '🎧 Mettre en sourdine'}</button>` : ''}
+    ${myPerm(srv, 'expulser') ? '<button type="button" class="item danger" data-moderate="kick">👢 Expulser du serveur</button>' : ''}
+    ${myPerm(srv, 'bannir') ? '<button type="button" class="item danger" data-moderate="ban">🔨 Bannir du serveur</button>' : ''}` : '';
   const v = volumeFor(userId);
   const peer = rtc.peers.get(userId);
   closeContextMenu();
@@ -2611,7 +2651,8 @@ function openUserVolumeMenu(userId, x, y) {
     <label>Volume du stream <span id="vol-stream-val">${Math.round(v.stream * 100)}%</span></label>
     <input type="range" id="vol-stream" min="0" max="100" value="${Math.round(v.stream * 100)}">` : ''}
     <button type="button" class="item" id="vol-mute">${v.muted ? '🔔 Réactiver pour moi' : '🔇 Rendre muet (pour moi)'}</button>
-    <button type="button" class="item" id="vol-profile">Voir le profil</button>`;
+    <button type="button" class="item" id="vol-profile">Voir le profil</button>
+    ${moderationHtml}`;
   document.body.appendChild(menu);
   menu.style.left = Math.min(x, window.innerWidth - 250) + 'px';
   menu.style.top = Math.min(y, window.innerHeight - 260) + 'px';
@@ -2630,6 +2671,26 @@ function openUserVolumeMenu(userId, x, y) {
     closeContextMenu(); renderCallTiles();
   };
   $('#vol-profile').onclick = () => { closeContextMenu(); openProfileModal(userId); };
+  menu.querySelectorAll('[data-moderate]').forEach((b) => {
+    b.onclick = async () => {
+      const action = b.dataset.moderate;
+      if ((action === 'kick' || action === 'ban') && b.dataset.armed !== '1') {
+        b.dataset.armed = '1';
+        b.textContent = action === 'kick' ? 'Confirmer l\'expulsion ?' : 'Confirmer le bannissement ?';
+        return;
+      }
+      const value = action === 'voice-mute' ? !target.modMuted
+        : action === 'voice-deafen' ? !target.modDeafened : undefined;
+      try {
+        state = await api(`/api/servers/${srv.id}/moderate`,
+          { method: 'POST', body: { action, userId, value } });
+        closeContextMenu(); render();
+        toast({ kick: 'Membre expulsé 👢', ban: 'Membre banni 🔨',
+          'voice-mute': value ? 'Micro coupé 🔇' : 'Micro réactivé 🎤',
+          'voice-deafen': value ? 'Sourdine activée 🎧' : 'Sourdine retirée 🎧' }[action]);
+      } catch (ex) { alert(ex.message); }
+    };
+  });
 }
 document.addEventListener('contextmenu', (e) => {
   const target = e.target.closest('.call-tile[data-tile], .voice-member[data-tile], .avatar[data-profile]');
@@ -3456,7 +3517,12 @@ function openSettingsModal(draft = null, tab = 'profil') {
 /* Paramètres du serveur, réservés au créateur (façon capture Discord) */
 function openServerSettingsModal(serverId, draft = null, tab = 'profil') {
   const srv = state.servers.find((x) => x.id === serverId);
-  if (!srv || srv.ownerId !== state.me.id) return;
+  if (!srv) return;
+  const canSettings = srv.ownerId === state.me.id || myPerm(srv, 'gerer-serveur')
+    || myPerm(srv, 'gerer-roles') || myPerm(srv, 'bannir');
+  if (!canSettings) return;
+  if (tab === 'profil' && srv.ownerId !== state.me.id && !myPerm(srv, 'gerer-serveur')) tab = 'roles';
+  if (tab === 'tag' && srv.ownerId !== state.me.id && !myPerm(srv, 'gerer-serveur')) tab = 'roles';
   const d = draft || { name: srv.name, icon: srv.icon || null, banner: srv.banner || null,
     description: srv.description || '',
     tagText: srv.tagText || '', tagBadge: srv.tagBadge || null };
@@ -3477,6 +3543,12 @@ function openServerSettingsModal(serverId, draft = null, tab = 'profil') {
             Crée des rôles avec une couleur et une icône, puis donne-les aux membres
             de ton serveur. Le rôle le plus haut colore le pseudo dans le serveur.</p>
           <button type="button" class="btn blue" id="role-create" style="margin-bottom:14px">+ Créer un rôle</button>
+          ${(srv.bans || []).length ? `<label>Bannis (${srv.bans.length})</label>
+            ${srv.bans.map((b) => `
+              <div class="role-row">${avatarHtml(b, true)}
+                <div class="who" style="flex:1"><b>${esc(b.username)}</b></div>
+                <button type="button" class="btn blue" data-unban="${b.id}">Débannir</button>
+              </div>`).join('')}` : ''}
           ${roles.map((r, i) => `
             <div class="role-row">
               <span class="role-dot" style="background:${esc(r.color || '#99aab5')}"></span>
@@ -3518,6 +3590,16 @@ function openServerSettingsModal(serverId, draft = null, tab = 'profil') {
             <button type="button" class="btn blue" id="role-icon-upload">Choisir une image…</button>
             <button type="button" class="btn ghost" id="role-icon-delete">Supprimer l'icône</button>
           </div>
+          <label style="margin-top:18px">Permissions</label>
+          ${ROLE_PERMISSIONS.map(([key, label, desc]) => `
+            <label style="display:flex;justify-content:space-between;align-items:center;gap:14px;
+              padding:9px 0;border-bottom:1px solid var(--border)">
+              <span><b style="color:var(--text-strong)">${label}</b><br>
+                <span style="color:var(--text-muted);font-size:13px;font-weight:400">${desc}</span></span>
+              <input type="checkbox" data-role-perm="${key}"
+                ${(editing.permissions || []).includes(key) ? 'checked' : ''}
+                ${key === 'administrateur' && srv.ownerId !== state.me.id ? 'disabled' : ''}
+                style="width:20px;height:20px;flex:none"></label>`).join('')}
           <label style="display:flex;justify-content:space-between;align-items:center;margin-top:16px">
             Afficher les membres ayant ce rôle séparément
             <input type="checkbox" id="role-hoist" ${editing.hoist ? 'checked' : ''} style="width:20px;height:20px"></label>
@@ -3533,7 +3615,7 @@ function openServerSettingsModal(serverId, draft = null, tab = 'profil') {
           <button type="button" class="btn blue" id="role-add-members" style="margin-bottom:10px">Ajouter des membres</button>
           ${roleMembers.map((m) => `
             <div class="role-row">${avatarHtml(m, true)}
-              <div class="who" style="flex:1"><b>${nameHtml(m)}</b><span>${esc(m.username)}</span></div>
+              <div class="who" style="flex:1"><b>${esc(m.username)}</b></div>
               <button type="button" class="btn danger" data-role-remove="${m.id}">Retirer</button>
             </div>`).join('') || '<p class="empty">Aucun membre n\'a ce rôle.</p>'}
           ` : '<p style="color:var(--text-muted);font-size:13px;margin-top:14px">Enregistre le rôle pour pouvoir l\'attribuer aux membres.</p>'}
@@ -3557,7 +3639,7 @@ function openServerSettingsModal(serverId, draft = null, tab = 'profil') {
     if (!editing) {
       $('#role-create').onclick = () => {
         d.roleDraft = { id: null, name: 'nouveau rôle', color: '#99aab5', color2: '#5865f2',
-          style: 'solide', icon: null, hoist: false, mentionable: false };
+          style: 'solide', icon: null, hoist: false, mentionable: false, permissions: [] };
         openServerSettingsModal(serverId, d, 'roles');
       };
       document.querySelectorAll('[data-role-edit]').forEach((b) => {
@@ -3579,6 +3661,15 @@ function openServerSettingsModal(serverId, draft = null, tab = 'profil') {
           render(); openServerSettingsModal(serverId, d, 'roles');
         } catch (ex) { notice(ex.message); }
       };
+      document.querySelectorAll('[data-unban]').forEach((b) => {
+        b.onclick = async () => {
+          try {
+            state = await api(`/api/servers/${serverId}/moderate`,
+              { method: 'POST', body: { action: 'unban', userId: b.dataset.unban } });
+            render(); openServerSettingsModal(serverId, d, 'roles');
+          } catch (ex) { notice(ex.message); }
+        };
+      });
       document.querySelectorAll('[data-role-up]').forEach((b) => { b.onclick = () => move(b.dataset.roleUp, -1); });
       document.querySelectorAll('[data-role-down]').forEach((b) => { b.onclick = () => move(b.dataset.roleDown, 1); });
       return;
@@ -3588,6 +3679,8 @@ function openServerSettingsModal(serverId, draft = null, tab = 'profil') {
       editing.name = $('#role-name').value;
       editing.hoist = $('#role-hoist').checked;
       editing.mentionable = $('#role-mentionable').checked;
+      editing.permissions = [...document.querySelectorAll('[data-role-perm]:checked')]
+        .map((c) => c.dataset.rolePerm);
       return editing;
     };
     const refreshPreview = () => {
@@ -3641,7 +3734,7 @@ function openServerSettingsModal(serverId, draft = null, tab = 'profil') {
       try {
         const body = { name: editing.name, color: editing.color, color2: editing.color2,
           style: editing.style, icon: editing.icon, hoist: editing.hoist,
-          mentionable: editing.mentionable };
+          mentionable: editing.mentionable, permissions: editing.permissions || [] };
         state = editing.id
           ? await api(`/api/servers/${serverId}/roles/${editing.id}`, { method: 'PUT', body })
           : await api(`/api/servers/${serverId}/roles`, { method: 'POST', body });
@@ -3699,7 +3792,7 @@ function openServerSettingsModal(serverId, draft = null, tab = 'profil') {
             <label class="role-row" style="cursor:pointer">
               <input type="checkbox" data-role-add="${m.id}" style="width:18px;height:18px">
               ${avatarHtml(m, true)}
-              <span class="who" style="flex:1"><b>${nameHtml(m)}</b><span>${esc(m.username)}</span></span>
+              <span class="who" style="flex:1"><b>${esc(m.username)}</b></span>
             </label>`).join('') || '<p class="empty">Aucun membre à ajouter.</p>';
         };
         $('#role-add-search').oninput = renderCandidates;
