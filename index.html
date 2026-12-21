@@ -1148,15 +1148,15 @@ function renderSidebar() {
     <div style="padding:0 8px 2px;font-size:12px;color:var(--text-faint)">Code d'invitation :
       <button id="copy-invite" title="Copier" style="color:var(--link);font-weight:700">${esc(srv.inviteCode)}</button>
     </div>
-    <div class="section-title"><span>Salons textuels</span>${isOwner ? '<button id="add-text" title="Créer un salon textuel">+</button>' : ''}</div>
-    ${textChannels.map(channelHtml).join('')}
-    <div class="section-title"><span>Salons vocaux</span>${isOwner ? '<button id="add-voice" title="Créer un salon vocal">+</button>' : ''}</div>
-    ${voiceChannels.map(channelHtml).join('')}
+    ${textChannels.length ? `<div class="section-title"><span>Salons textuels</span></div>
+    ${textChannels.map(channelHtml).join('')}` : ''}
+    ${voiceChannels.length ? `<div class="section-title"><span>Salons vocaux</span></div>
+    ${voiceChannels.map(channelHtml).join('')}` : ''}
     ${categories.map((cat) => `
       <div class="section-title category-title ${collapsedCategories.has(cat.id) ? 'collapsed' : ''}"
            data-category="${cat.id}" title="${esc(cat.name)}">
         <span><span class="chev">▼</span> ${esc(cat.name)}</span>
-        ${isOwner ? `<button data-add-in-category="${cat.id}" title="Créer un salon dans cette catégorie">+</button>` : ''}
+        ${isOwner ? `<button data-add-in-category="${cat.id}" data-category-kind="${cat.kind || ''}" title="Créer un salon dans cette catégorie">+</button>` : ''}
       </div>
       ${collapsedCategories.has(cat.id) ? '' :
         srv.channels.filter((c) => c.categoryId === cat.id).map(channelHtml).join('')}`).join('')}`;
@@ -1173,10 +1173,9 @@ function renderSidebar() {
   nav.querySelectorAll('[data-voice]').forEach((b) => {
     b.onclick = () => joinVoice(srv.id, b.dataset.voice);
   });
-  const addText = $('#add-text'); if (addText) addText.onclick = () => openChannelModal(srv, 'text');
-  const addVoice = $('#add-voice'); if (addVoice) addVoice.onclick = () => openChannelModal(srv, 'voice');
   nav.querySelectorAll('[data-add-in-category]').forEach((b) => {
-    b.onclick = (e) => { e.stopPropagation(); openChannelModal(srv, null, b.dataset.addInCategory); };
+    b.onclick = (e) => { e.stopPropagation();
+      openChannelModal(srv, b.dataset.categoryKind || null, b.dataset.addInCategory); };
   });
   nav.querySelectorAll('[data-category]').forEach((el) => {
     el.onclick = () => {
@@ -1936,6 +1935,12 @@ async function rtcHandleSignal(sig) {
   }
   if (sig.kind === 'end' || sig.kind === 'bye') {
     rtcClosePeer(from);
+    if (state) {
+      state.servers.forEach((srv) => {
+        srv.voice = srv.voice.filter((v) => v.user.id !== from);
+      });
+      render();
+    }
     if (rtc.kind === 'dm') { toast('Appel terminé'); rtcLeaveRoom(false); }
     return;
   }
@@ -1985,6 +1990,18 @@ async function rtcPollSignals() {
   } catch { /* hors ligne */ } finally { rtcPolling = false; }
 }
 setInterval(rtcPollSignals, 1500);
+window.addEventListener('pagehide', () => {
+  if (!voiceWhere) return;
+  const token = localStorage.getItem('lust_token');
+  try {
+    fetch(API_BASE + '/api/voice/leave', {
+      method: 'POST', keepalive: true,
+      headers: { 'Content-Type': 'application/json',
+        ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+      body: '{}',
+    });
+  } catch { /* la présence expirera d'elle-même */ }
+});
 
 async function rtcJoinRoom(room, kind, peerIds) {
   if (rtc.room && rtc.room !== room) rtcLeaveRoom(true);
@@ -2377,13 +2394,16 @@ function openChannelModal(srv, type, categoryId = null) {
       </select>
       <label for="channel-category">Catégorie</label>
       <select id="channel-category">
-        <option value="">Aucune catégorie</option>
-        ${categories.map((c) => `<option value="${c.id}" ${c.id === categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+        ${categories.map((c) => `<option value="${c.id}" ${c.id === (categoryId || (categories.find((k) => k.kind === (type === 'voice' ? 'voice' : 'text')) || {}).id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
       </select>
       <p class="notice err hidden" id="channel-error"></p>
     </div>
     <footer><button class="btn ghost" id="channel-cancel">Annuler</button>
       <button class="btn blue" id="channel-create">Créer le salon</button></footer>`);
+  $('#channel-type').onchange = (e) => {
+    const def = categories.find((k) => k.kind === e.target.value);
+    if (def) $('#channel-category').value = def.id;
+  };
   $('#channel-cancel').onclick = closeModal;
   $('#channel-name').focus();
   $('#channel-create').onclick = async () => {
@@ -2428,7 +2448,6 @@ function openEditChannelModal(srv, channel) {
       <input id="channel-name" value="${esc(channel.name)}">
       <label for="channel-category">Catégorie</label>
       <select id="channel-category">
-        <option value="">Aucune catégorie</option>
         ${categories.map((c) => `<option value="${c.id}" ${c.id === channel.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
       </select>
       <p class="notice err hidden" id="channel-error"></p>
@@ -3170,7 +3189,7 @@ setInterval(async () => {
       state = await api('/api/state');
     }
     const active = document.activeElement;
-    const typing = active && (active.id === 'composer-input' || active.id === 'search' ||
+    const typing = active && (active.id === 'search' ||
                               active.id === 'add-friend-input');
     if (!typing && !$('#modal-root').innerHTML && !document.hidden) render();
     if (!document.hidden && (view.kind === 'dm' || view.kind === 'server')) loadMessages();
