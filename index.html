@@ -62,7 +62,7 @@
   .error { background: #f23f43; color: #fff; border-radius: 4px; padding: 10px; font-size: 14px; margin-top: 14px; }
 
   /* --- Mise en page principale, façon première capture --- */
-  #app { display: flex; height: 100vh; }
+  #app { display: flex; height: 100vh; height: 100dvh; }
   #rail { width: 72px; background: var(--bg-rail); display: flex; flex-direction: column; align-items: center;
           padding: 12px 0; gap: 8px; overflow-y: auto; flex: none; }
   .rail-btn { width: 48px; height: 48px; border-radius: 50%; background: var(--bg-main); color: var(--text); overflow: hidden; padding: 0;
@@ -289,22 +289,41 @@
   /* Vocal / appels / stream */
   #call-overlay { position: fixed; inset: 0; z-index: 40; background: #000;
     display: flex; flex-direction: column; padding: 18px; gap: 14px; }
-  .call-tiles { flex: 1; display: grid; gap: 14px; min-height: 0;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); align-content: center; }
-  .call-tile { position: relative; background: #2b2d31; border-radius: 12px;
-    min-height: 220px; display: flex; align-items: center; justify-content: center;
-    overflow: hidden; border: 2px solid transparent; }
+  .call-tiles { flex: 1; display: grid; gap: 18px; min-height: 0;
+    align-content: center; justify-content: center; width: 100%; }
+  .call-tiles.count-1 { grid-template-columns: min(540px, 94vw); }
+  .call-tiles.count-2 { grid-template-columns: min(540px, 94vw); }
+  .call-tiles.count-3, .call-tiles.count-4 {
+    grid-template-columns: repeat(2, min(500px, 45vw)); }
+  .call-tiles.count-3 .call-tile:first-child {
+    grid-column: 1 / -1; justify-self: center; width: min(500px, 45vw); }
+  .call-tiles.count-many {
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    max-width: 1200px; margin: 0 auto; }
+  .call-tile { position: relative; background: #2b2d31; border-radius: 28px;
+    aspect-ratio: 8 / 5; max-height: 62vh; width: 100%;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; border: 3px solid transparent; }
+  .call-tiles.count-2 .call-tile, .call-tiles.count-3 .call-tile,
+  .call-tiles.count-4 .call-tile { max-height: 40vh; }
+  @media (max-width: 700px) {
+    .call-tile { border-radius: 20px; }
+    .call-tile .avatar { width: 72px; height: 72px; font-size: 30px; }
+    .call-tiles.count-3, .call-tiles.count-4 {
+      grid-template-columns: repeat(2, 1fr); }
+    .call-tiles.count-3 .call-tile:first-child { width: calc(50% - 9px); }
+  }
   .call-tile.speaking { border-color: #23a55a; }
-  .call-tile .avatar { width: 96px; height: 96px; font-size: 40px; }
+  .call-tile .avatar { width: clamp(80px, 16vh, 150px); height: clamp(80px, 16vh, 150px); font-size: 48px; }
   .call-tile-video { position: absolute; inset: 0; }
   .call-tile-video video { width: 100%; height: 100%; object-fit: contain; background: #000; }
   .call-tile.sharing .call-tile-avatar { display: none; }
   .live-badge { position: absolute; top: 10px; right: 10px; z-index: 2;
     background: #da373c; color: #fff; font-size: 11px; font-weight: 800;
     padding: 3px 8px; border-radius: 4px; letter-spacing: .5px; }
-  .call-tile-name { position: absolute; left: 10px; bottom: 10px; z-index: 2;
-    background: rgba(0,0,0,.55); color: #fff; font-size: 13px; font-weight: 600;
-    padding: 3px 9px; border-radius: 6px; }
+  .call-tile-name { position: absolute; left: 14px; bottom: 14px; z-index: 2;
+    background: rgba(0,0,0,.8); color: #fff; font-size: 15px; font-weight: 600;
+    padding: 5px 14px; border-radius: 8px; }
   .call-waiting { color: var(--text-muted); display: flex; align-items: center;
     justify-content: center; font-size: 15px; }
   .call-controls { display: flex; justify-content: center; gap: 12px; }
@@ -479,8 +498,10 @@
     .friend-row .who b { font-size: 16px; }
     #messages { padding: 16px 12px; }
     .msg { gap: 10px; }
-    #composer { padding: 0 12px 16px; }
-    #composer input { border-radius: 12px; }
+    #right { display: none; }
+    #chat { min-width: 0; }
+    #composer { padding: 0 12px calc(12px + env(safe-area-inset-bottom)); flex: none; }
+    #composer input { border-radius: 12px; font-size: 16px; }
     .auth-card { padding: 26px 20px; }
     .add-friend .row { flex-direction: column; }
     .add-friend .row button { padding: 12px; }
@@ -2120,10 +2141,20 @@ function watchSpeaking(stream, userId) {
   } catch { /* pas d'analyseur */ }
 }
 // Tuiles vocales façon 2e capture
+function tileBannerStyle(user) {
+  const desc = user && user.banner;
+  if (!desc || typeof desc !== 'string') return '';
+  if (/^data:image\//.test(desc)) {
+    // Image/GIF : assombrie pour garder la pdp et le pseudo lisibles
+    return ` style="background: linear-gradient(rgba(0,0,0,.45), rgba(0,0,0,.45)), ${bannerBackground(desc)}"`;
+  }
+  const bg = bannerBackground(desc); // couleur ou dégradé : tel quel
+  return bg ? ` style="background: ${bg}"` : '';
+}
 function callTileHtml(user, isMe) {
   const peer = isMe ? null : rtc.peers.get(user.id);
   const sharing = isMe ? rtc.sharing : !!(peer && peer.sharing);
-  return `<div class="call-tile ${sharing ? 'sharing' : ''}" data-tile="${user.id}">
+  return `<div class="call-tile ${sharing ? 'sharing' : ''}" data-tile="${user.id}"${tileBannerStyle(user)}>
     ${sharing ? '<span class="live-badge">EN DIRECT</span>' : ''}
     <div class="call-tile-video" data-video-for="${user.id}"></div>
     <div class="call-tile-avatar">${avatarHtml(user, false, false, false)}</div>
@@ -2151,11 +2182,11 @@ function renderCallTiles(force = false) {
   }
   const others = [...rtc.peers.keys()]
     .map((id) => findUser(id) || { id, displayName: 'Utilisateur' });
+  const total = 1 + others.length;
   overlay.innerHTML = `
-    <div class="call-tiles">
+    <div class="call-tiles ${total <= 4 ? 'count-' + total : 'count-many'}">
       ${callTileHtml(state.me, true)}
       ${others.map((u) => callTileHtml(u, false)).join('')}
-      ${others.length === 0 ? '<div class="call-waiting">En attente des autres… 💗</div>' : ''}
     </div>
     <div class="call-controls">
       <button id="call-mute" title="Micro">${muted ? '🔇' : '🎤'}</button>
