@@ -434,6 +434,14 @@
   .server-banner .server-banner-name { position: absolute; left: 10px; bottom: 8px; color: #fff;
                    font-weight: 800; text-shadow: 0 1px 4px rgba(0,0,0,.85); }
   .server-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px 2px; }
+  .server-head-btn { display: flex; align-items: center; gap: 6px; width: 100%;
+    text-align: left; padding: 6px 8px; border-radius: 8px; }
+  .server-head-btn:hover { background: var(--bg-hover); }
+  .server-head-btn b { color: var(--text-strong); flex: 1; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; }
+  .server-head-btn .chev { color: var(--text-muted); font-size: 13px; flex: none; }
+  .invite-link-row { display: flex; gap: 8px; margin-top: 6px; }
+  .invite-link-row input { flex: 1; min-width: 0; }
   .server-head b { color: var(--text-strong); flex: 1; min-width: 0; overflow: hidden;
                    text-overflow: ellipsis; white-space: nowrap; }
   .preview-card { border-radius: 8px; overflow: hidden; background: var(--bg-panel);
@@ -1308,12 +1316,10 @@ function renderSidebar() {
   nav.innerHTML = `
     ${srv.banner ? `<div class="server-banner"${bannerStyle(srv.banner)}>
         <span class="server-banner-name">${esc(srv.name)}</span></div>` : ''}
-    <div class="server-head"><b>${esc(srv.name)}</b>
-      ${isOwner ? '<button class="icon-btn" id="server-settings" title="Paramètres du serveur">⚙️</button>' : ''}
-    </div>
-    <div style="padding:2px 8px 4px">
-      <button id="copy-invite" title="Copier un lien d'invitation"
-        style="color:var(--link);font-weight:700;font-size:13px">🔗 Copier le lien d'invitation</button>
+    <div class="server-head">
+      <button class="server-head-btn" id="server-menu-btn" title="Menu du serveur">
+        <b>${esc(srv.name)}</b><span class="chev">⌄</span>
+      </button>
     </div>
     ${orphanChannels.map(channelHtml).join('')}
     ${categories.map((cat) => `
@@ -1324,16 +1330,15 @@ function renderSidebar() {
       </div>
       ${collapsedCategories.has(cat.id) ? '' :
         channelsOf(cat).map(channelHtml).join('')}`).join('')}`;
-  const serverSettingsBtn = $('#server-settings');
-  if (serverSettingsBtn) serverSettingsBtn.onclick = () => openServerSettingsModal(srv.id);
-  $('#copy-invite').onclick = async () => {
-    try {
-      const data = await api(`/api/servers/${srv.id}/invite-link`, { method: 'POST', body: {} });
-      const link = location.origin + location.pathname + '?invite=' + data.inviteToken;
-      await navigator.clipboard.writeText(link);
-      $('#copy-invite').textContent = '🔗 Lien copié !';
-    } catch { $('#copy-invite').textContent = '🔗 Copie impossible'; }
-    setTimeout(render, 1200);
+  $('#server-menu-btn').onclick = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    openSimpleMenu([
+      { label: '👥 Inviter sur le serveur', action: () => openInviteModal(srv) },
+      ...(isOwner ? [{ label: '⚙️ Paramètres',
+        action: () => openServerSettingsModal(srv.id) }] : []),
+      { label: '🚪 Quitter le serveur', danger: true,
+        action: () => openLeaveServerModal(srv) },
+    ], rect.left, rect.bottom + 6);
   };
   nav.querySelectorAll('[data-channel]').forEach((b) => {
     b.onclick = () => { view.channelId = b.dataset.channel; mobilePane = 'content'; render(); loadMessages(); };
@@ -2499,6 +2504,81 @@ function closeModal() {
 const modalHead = (title) =>
   `<header><h2>${esc(title)}</h2><button id="modal-close" class="icon-btn">✖</button></header>`;
 
+async function openInviteModal(srv) {
+  let link = '';
+  try {
+    const data = await api(`/api/servers/${srv.id}/invite-link`, { method: 'POST', body: {} });
+    link = location.origin + location.pathname + '?invite=' + data.inviteToken;
+  } catch (ex) { alert(ex.message); return; }
+  const memberIds = new Set(srv.members.map((m) => m.id));
+  const friends = state.friends.filter((f) => !memberIds.has(f.id));
+  openModal(`${modalHead('Inviter sur le serveur')}
+    <div class="body">
+      <p style="color:var(--text-muted);font-size:14px">Partage ce lien pour inviter
+        quelqu'un sur <b>${esc(srv.name)}</b> :</p>
+      <div class="invite-link-row">
+        <input id="invite-link" readonly value="${esc(link)}">
+        <button type="button" class="btn blue" id="invite-copy">Copier</button>
+      </div>
+      ${friends.length ? `<label>Ou envoie-le à un ami</label>
+      ${friends.map((f) => friendRow(f,
+        `<button type="button" class="btn blue" data-invite-friend="${f.id}">Envoyer</button>`)).join('')}`
+      : '<p class="empty">Tous tes amis sont déjà sur ce serveur.</p>'}
+      <p class="notice hidden" id="invite-notice"></p>
+    </div>
+    <footer><button class="btn ghost" id="invite-close">Fermer</button></footer>`);
+  const notice = (msg, ok = false) => {
+    const el = $('#invite-notice');
+    el.textContent = msg; el.className = 'notice ' + (ok ? 'ok' : 'err');
+  };
+  $('#invite-close').onclick = closeModal;
+  $('#invite-copy').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      $('#invite-copy').textContent = 'Copié !';
+    } catch { $('#invite-link').select(); notice('Copie le lien sélectionné.'); }
+  };
+  document.querySelectorAll('[data-invite-friend]').forEach((b) => {
+    b.onclick = async () => {
+      try {
+        await api(`/api/dm/${b.dataset.inviteFriend}`,
+          { method: 'POST', body: { text: link } });
+        b.textContent = 'Envoyé ✓'; b.disabled = true;
+        companionReact('friend', 'blazed', "c'est mieux quand tu parles à moi...");
+      } catch (ex) { notice(ex.message); }
+    };
+  });
+}
+function openLeaveServerModal(srv) {
+  const isOwner = srv.ownerId === state.me.id;
+  openModal(`${modalHead('Quitter le serveur')}
+    <div class="body">
+      ${isOwner
+        ? `<p>Tu es le propriétaire de <b>${esc(srv.name)}</b> : tu ne peux pas le
+           quitter. Supprime-le dans ses paramètres si tu veux t'en débarrasser.</p>`
+        : `<p>Quitter <b>${esc(srv.name)}</b> ? Tu pourras revenir avec un nouveau
+           lien d'invitation.</p>`}
+      <p class="notice err hidden" id="leave-error"></p>
+    </div>
+    <footer><button class="btn ghost" id="leave-cancel">Annuler</button>
+      ${isOwner ? '' : '<button class="btn danger" id="leave-confirm">Quitter le serveur</button>'}
+    </footer>`);
+  $('#leave-cancel').onclick = closeModal;
+  const confirmBtn = $('#leave-confirm');
+  if (confirmBtn) confirmBtn.onclick = async () => {
+    try {
+      if (voiceWhere && voiceWhere.serverId === srv.id) leaveVoice();
+      state = await api(`/api/servers/${srv.id}/leave`, { method: 'POST', body: {} });
+      closeModal();
+      view = { kind: 'friends', tab: 'online' };
+      mobilePane = 'list';
+      render();
+    } catch (ex) {
+      const el = $('#leave-error');
+      el.textContent = ex.message; el.classList.remove('hidden');
+    }
+  };
+}
 function openServerModal() {
   openModal(`${modalHead('Créer ton serveur')}
     <div class="body">
