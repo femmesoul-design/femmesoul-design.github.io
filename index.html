@@ -352,6 +352,41 @@
     .call-tiles.count-3 .call-tile:first-child { width: calc(50% - 9px); }
   }
   .call-tile.speaking { border-color: #23a55a; }
+  /* Pseudo personnalisé (onglet Esthétique) */
+  .styled-name { font-weight: 800; }
+  .styled-name.fx-uni { color: var(--nc, inherit); }
+  .styled-name.fx-degrade, .styled-name.fx-gelatine, .styled-name.fx-prisme {
+    background: linear-gradient(90deg, var(--nc, #f23fa5), var(--nc2, #5865f2));
+    -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .styled-name.fx-prisme {
+    background: linear-gradient(90deg, #ff3355, #f26522, #e8b93e, #3ba55d, #33ccff, #9b59f5, #ff3355);
+    background-size: 200% 100%; -webkit-background-clip: text; background-clip: text;
+    color: transparent; animation: prisme-move 3s linear infinite; }
+  @keyframes prisme-move { to { background-position: 200% 0; } }
+  .styled-name.fx-neon { color: var(--nc, #ff5da2);
+    text-shadow: 0 0 6px var(--nc, #ff5da2), 0 0 14px var(--nc, #ff5da2), 0 0 26px var(--nc2, var(--nc, #ff5da2)); }
+  .styled-name.fx-cartoon { color: var(--nc, #ff8a3d); font-weight: 900;
+    -webkit-text-stroke: 1px rgba(0,0,0,.65); text-shadow: 2px 2px 0 rgba(0,0,0,.45); }
+  .styled-name.fx-pop { color: var(--nc, #3ba55d);
+    text-shadow: 2px 2px 0 var(--nc2, #123524); }
+  .styled-name.fx-gelatine { display: inline-block; animation: gelatine-wobble 1.6s ease-in-out infinite; }
+  @keyframes gelatine-wobble {
+    0%, 100% { transform: scaleY(1) skewX(0); }
+    30% { transform: scaleY(.88) skewX(-4deg); }
+    55% { transform: scaleY(1.1) skewX(3deg); }
+    75% { transform: scaleY(.95) skewX(-2deg); } }
+  .ns-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 6px 0 4px; }
+  .ns-grid.effects { grid-template-columns: repeat(4, 1fr); }
+  .ns-option { background: var(--bg-hover); border: 2px solid transparent; border-radius: 10px;
+    padding: 12px 4px; font-size: 17px; color: var(--text-strong); cursor: pointer; }
+  .ns-option:hover { border-color: var(--border); }
+  .ns-option.selected { border-color: var(--accent); }
+  .ns-swatches { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 6px 0 4px; }
+  .ns-swatch { width: 38px; height: 38px; border-radius: 9px; border: 2px solid transparent;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    font-size: 15px; color: var(--text-muted); background: var(--bg-hover); }
+  .ns-swatch.selected { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+  .ns-preview-msg { background: var(--bg-hover); border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
   .voice-member.speaking .avatar { box-shadow: 0 0 0 2px #23a55a; }
   .call-tile .avatar { width: clamp(80px, 16vh, 150px); height: clamp(80px, 16vh, 150px); font-size: 48px; }
   .call-tile-video { position: absolute; inset: 0; }
@@ -769,6 +804,43 @@ try {
   if (saved) applyTheme(saved.theme, saved.themeColor1, saved.themeColor2);
 } catch { /* thème par défaut */ }
 
+const NAME_FONTS = [
+  ['defaut', 'Défaut', 'inherit'],
+  ['serif', 'Serif', 'Georgia, "Times New Roman", serif'],
+  ['arrondie', 'Arrondie', '"Comic Sans MS", "Chalkboard SE", cursive'],
+  ['mono', 'Mono', '"Courier New", monospace'],
+  ['manuscrite', 'Manuscrite', '"Segoe Script", "Brush Script MT", cursive'],
+  ['fantaisie', 'Fantaisie', 'Papyrus, fantasy'],
+  ['impact', 'Impact', 'Impact, "Arial Black", sans-serif'],
+  ['condensee', 'Condensée', '"Arial Narrow", Arial, sans-serif'],
+  ['elegante', 'Élégante', '"Palatino Linotype", Palatino, Georgia, serif'],
+  ['retro', 'Rétro', 'Georgia, serif'],
+  ['bulle', 'Bulle', '"Arial Rounded MT Bold", "Helvetica Rounded", Arial, sans-serif'],
+  ['gothique', 'Gothique', '"Old English Text MT", "UnifrakturMaguntia", serif'],
+];
+const NAME_EFFECTS = [
+  ['uni', 'Uni'], ['degrade', 'Dégradé'], ['neon', 'Néon'], ['cartoon', 'Cartoon'],
+  ['pop', 'Pop'], ['gelatine', 'Gélatine'], ['prisme', 'Prisme'],
+];
+function nameStyleCss(ns) {
+  if (!ns) return '';
+  const font = NAME_FONTS.find(([k]) => k === ns.font);
+  const parts = [];
+  if (font && font[0] !== 'defaut') parts.push(`font-family:${font[2]}`);
+  if (ns.font === 'retro') parts.push('font-variant:small-caps;letter-spacing:1px');
+  if (ns.font === 'elegante') parts.push('font-style:italic');
+  if (ns.color) parts.push(`--nc:${ns.color}`);
+  if (ns.color2) parts.push(`--nc2:${ns.color2}`);
+  return parts.join(';');
+}
+function styledNameHtml(displayName, ns) {
+  if (!ns || (ns.font === 'defaut' && ns.effect === 'uni' && !ns.color)) return esc(displayName);
+  return `<span class="styled-name fx-${esc(ns.effect || 'uni')}" style="${esc(nameStyleCss(ns))}">${esc(displayName)}</span>`;
+}
+function nameHtml(user) {
+  if (!user) return 'Inconnu';
+  return styledNameHtml(user.displayName, user.nameStyle);
+}
 function avatarHtml(user, small = false, dot = false, clickable = true) {
   const inner = user && user.avatar
     ? `<img src="${user.avatar}" alt="">`
@@ -840,7 +912,7 @@ function openProfileModal(userId) {
       <div class="profile-pop-banner"${bannerStyle(user.banner)}></div>
       <div class="profile-pop-head">
         ${avatarHtml(user, false, true, false)}
-        <div class="profile-pop-name">${esc(user.displayName)}${crownHtml(srv, user.id)}${tagHtml(user)}</div>
+        <div class="profile-pop-name">${nameHtml(user)}${crownHtml(srv, user.id)}${tagHtml(user)}</div>
         <div class="profile-pop-username">${esc(user.username)} · ${user.online ? '🟢 En ligne' : '⚪ Hors ligne'}</div>
         <div class="profile-pop-actions">${actions}</div>
         ${user.bio ? `<div class="profile-pop-bio">${linkifyBio(user.bio)}</div>` : ''}
@@ -1267,7 +1339,7 @@ function renderSidebar() {
       <div class="section-title"><span>Messages privés</span></div>
       ${state.friends.map((f) => `
         <button class="nav-item ${view.kind === 'dm' && view.userId === f.id ? 'active' : ''} ${f.dmMuted ? 'muted-dm' : ''}" data-dm="${f.id}">
-          ${avatarHtml(f, true, true)}<span data-profile="${f.id}">${esc(f.displayName)}${tagHtml(f)}</span>
+          ${avatarHtml(f, true, true)}<span data-profile="${f.id}">${nameHtml(f)}${tagHtml(f)}</span>
           ${(f.dmPinned || f.dmMuted) ? `<span class="dm-icons">${f.dmPinned ? '📌' : ''}${f.dmMuted ? '🔇' : ''}</span>` : ''}
         </button>`).join('') || '<p class="empty" style="padding:8px">Aucun ami pour le moment.</p>'}`;
     $('#nav-friends').onclick = () => { view = { kind: 'friends', tab: 'online' }; mobilePane = 'content'; render(); };
@@ -1312,7 +1384,7 @@ function renderSidebar() {
         <span class="hash">#</span> ${esc(c.name)}</button>`
     : `<button class="channel" data-voice="${c.id}">🔊 ${esc(c.name)}</button>
       ${srv.voice.filter((v) => v.channelId === c.id).map((v) => `
-        <div class="voice-member ${speakingUsers.has(v.user.id) ? 'speaking' : ''}" data-tile="${v.user.id}">${avatarHtml(v.user, true)}<span data-profile="${v.user.id}">${esc(v.user.displayName)}${crownHtml(srv, v.user.id)}${tagHtml(v.user)}</span>
+        <div class="voice-member ${speakingUsers.has(v.user.id) ? 'speaking' : ''}" data-tile="${v.user.id}">${avatarHtml(v.user, true)}<span data-profile="${v.user.id}">${nameHtml(v.user)}${crownHtml(srv, v.user.id)}${tagHtml(v.user)}</span>
           <span>${v.muted ? '🔇' : ''}${v.deafened ? '🎧' : ''}</span></div>`).join('')}`;
   nav.innerHTML = `
     ${srv.banner ? `<div class="server-banner"${bannerStyle(srv.banner)}>
@@ -1401,7 +1473,7 @@ function renderProfileBar() {
     ? `linear-gradient(rgba(0,0,0,.45), rgba(0,0,0,.45)), ${bg}` : '';
   bar.innerHTML = `
     ${avatarHtml(me, true, true)}
-    <div class="who" data-profile="${me.id}" title="Voir mon profil"><b><span class="who-name">${esc(me.displayName)}</span>${tagHtml(me)}</b><span>${esc(me.username)}</span></div>
+    <div class="who" data-profile="${me.id}" title="Voir mon profil"><b><span class="who-name">${nameHtml(me)}</span>${tagHtml(me)}</b><span>${esc(me.username)}</span></div>
     <button class="icon-btn ${muted ? 'off' : ''}" id="toggle-mute" title="Micro">${muted ? '🔇' : '🎤'}</button>
     <button class="icon-btn ${deafened ? 'off' : ''}" id="toggle-deafen" title="Casque">🎧</button>
     <button class="icon-btn" id="open-settings" title="Paramètres du profil">⚙️</button>`;
@@ -1438,7 +1510,7 @@ function renderTopbar() {
 
 function friendRow(f, actions = '', crown = '') {
   return `<div class="friend-row">${avatarHtml(f, false, true)}
-    <div class="who"><b data-profile="${f.id}">${esc(f.displayName)}${crown}${tagHtml(f)}</b><span>${esc(f.username)} · ${f.online ? 'En ligne' : 'Hors ligne'}</span></div>
+    <div class="who"><b data-profile="${f.id}">${nameHtml(f)}${crown}${tagHtml(f)}</b><span>${esc(f.username)} · ${f.online ? 'En ligne' : 'Hors ligne'}</span></div>
     <div class="row-actions">${actions}</div></div>`;
 }
 
@@ -1560,7 +1632,7 @@ async function loadMessages() {
           ${m.reply ? `<div class="msg-reply-quote">↪ ${m.reply.deleted
             ? '<i>Message supprimé</i>'
             : `<b>@${esc(m.reply.authorName)}</b> ${esc(m.reply.text || (m.reply.hasImage ? '🖼️ Image' : ''))}`}</div>` : ''}
-          <b ${m.author ? `data-profile="${m.author.id}"` : ''}>${esc(m.author ? m.author.displayName : 'Inconnu')}${m.author ? crownHtml(srv, m.author.id) : ''}${tagHtml(m.author)}</b>
+          <b ${m.author ? `data-profile="${m.author.id}"` : ''}>${m.author ? nameHtml(m.author) : 'Inconnu'}${m.author ? crownHtml(srv, m.author.id) : ''}${tagHtml(m.author)}</b>
           <time>${new Date(m.createdAt).toLocaleString('fr-FR')}</time>
           ${m.forwarded ? '<div class="msg-forwarded">↪ Transféré</div>' : ''}
           ${m.text ? `<p class="msg-text">${linkifyText(m.text)}${m.editedAt ? '<span class="msg-edited">(modifié)</span>' : ''}</p>` : ''}
@@ -2389,7 +2461,7 @@ function callTileHtml(user, isMe) {
     ${sharing ? '<span class="live-badge">EN DIRECT</span>' : ''}
     <div class="call-tile-video" data-video-for="${user.id}"></div>
     <div class="call-tile-avatar">${avatarHtml(user, false, false, false)}</div>
-    <span class="call-tile-name">${esc(user.displayName)}${isMe ? ' (toi)' : ''}
+    <span class="call-tile-name">${nameHtml(user)}${isMe ? ' (toi)' : ''}
       ${isMe && muted ? ' 🔇' : ''}${!isMe && volumeFor(user.id).muted ? ' 🔇' : ''}</span>
   </div>`;
 }
@@ -2482,7 +2554,7 @@ function openUserVolumeMenu(userId, x, y) {
   menu.id = 'context-menu';
   menu.className = 'volume-menu';
   menu.innerHTML = `
-    <div class="volume-head">${esc(user ? user.displayName : 'Utilisateur')}</div>
+    <div class="volume-head">${user ? nameHtml(user) : 'Utilisateur'}</div>
     <label>Volume du micro <span id="vol-mic-val">${Math.round(v.mic * 100)}%</span></label>
     <input type="range" id="vol-mic" min="0" max="100" value="${Math.round(v.mic * 100)}">
     ${peer && peer.sharing ? `
@@ -2928,13 +3000,14 @@ function openSettingsModal(draft = null, tab = 'profil') {
     theme: me.theme || 'sombre-clair',
     themeColor1: me.themeColor1 || '#5865f2', themeColor2: me.themeColor2 || '#eb459e',
     banner: me.banner || null, bio: me.bio || '',
+    nameStyle: me.nameStyle ? { ...me.nameStyle } : { font: 'defaut', effect: 'uni', color: null, color2: null },
   };
   const usernameLocked = me.nextUsernameChangeAt && me.nextUsernameChangeAt > Date.now();
   if (tab === 'compagnon') {
     const current = me.companion || 'femme-soule';
     openModal(`${modalHead('Paramètres du profil')}
       <div class="body"><div class="settings-layout">
-        ${settingsNavHtml('compagnon', [['profil', 'Profil'], ['tags', 'Tags'], ['compagnon', 'Compagnon'], ['installation', 'Installation']])}
+        ${settingsNavHtml('compagnon', [['profil', 'Profil'], ['esthetique', 'Esthétique'], ['tags', 'Tags'], ['compagnon', 'Compagnon'], ['installation', 'Installation']])}
         <div class="settings-content">
           <p style="color:var(--text-muted);font-size:14px;margin-bottom:14px">
             Un compagnon qui vit sur ton écran : déplace-le où tu veux,
@@ -2981,7 +3054,7 @@ function openSettingsModal(draft = null, tab = 'profil') {
   if (tab === 'installation') {
     openModal(`${modalHead('Paramètres du profil')}
       <div class="body"><div class="settings-layout">
-        ${settingsNavHtml('installation', [['profil', 'Profil'], ['tags', 'Tags'], ['compagnon', 'Compagnon'], ['installation', 'Installation']])}
+        ${settingsNavHtml('installation', [['profil', 'Profil'], ['esthetique', 'Esthétique'], ['tags', 'Tags'], ['compagnon', 'Compagnon'], ['installation', 'Installation']])}
         <div class="settings-content">
           <p style="color:var(--text-muted);font-size:14px;margin-bottom:14px">
             Installe Lust comme une vraie application, avec son icône cœurs.
@@ -3004,7 +3077,7 @@ function openSettingsModal(draft = null, tab = 'profil') {
     const taggedServers = state.servers.filter((srv) => srv.tagText);
     openModal(`${modalHead('Paramètres du profil')}
       <div class="body"><div class="settings-layout">
-        ${settingsNavHtml('tags', [['profil', 'Profil'], ['tags', 'Tags'], ['compagnon', 'Compagnon'], ['installation', 'Installation']])}
+        ${settingsNavHtml('tags', [['profil', 'Profil'], ['esthetique', 'Esthétique'], ['tags', 'Tags'], ['compagnon', 'Compagnon'], ['installation', 'Installation']])}
         <div class="settings-content">
           <p style="color:var(--text-muted);font-size:14px;margin-bottom:12px">
             Équipe le tag d'un de tes serveurs : il s'affichera à côté de ton pseudo partout.</p>
@@ -3063,9 +3136,163 @@ function openSettingsModal(draft = null, tab = 'profil') {
     };
     return;
   }
+
+  if (tab === 'esthetique') {
+    const ns = d.nameStyle;
+    const swatches = ['#ff3355', '#f23fa5', '#3ba55d', '#5865f2', '#9b59f5', '#e0245e', '#f26522', '#e8b93e'];
+    openModal(`${modalHead('Paramètres du profil')}
+      <div class="body"><div class="settings-layout">
+        ${settingsNavHtml('esthetique', [['profil', 'Profil'], ['esthetique', 'Esthétique'], ['tags', 'Tags'], ['compagnon', 'Compagnon'], ['installation', 'Installation']])}
+        <div class="settings-content">
+        <label>Thème</label>
+      <label>Thème</label>
+      <div class="theme-options">
+        ${THEME_LABELS.map(([key, label, swatch]) => `
+          <button type="button" class="theme-option ${d.theme === key ? 'selected' : ''}"
+            data-theme-option="${key}">
+            <span class="theme-swatch" style="background:${key === 'personnalise'
+              ? `linear-gradient(135deg, ${d.themeColor1}, ${d.themeColor2})` : swatch}"></span>${label}
+          </button>`).join('')}
+      </div>
+      <div class="color-row ${d.theme === 'personnalise' ? '' : 'hidden'}" id="settings-theme-colors">
+        <input type="color" id="settings-theme-color1" value="${esc(d.themeColor1)}">
+        <span>→</span>
+        <input type="color" id="settings-theme-color2" value="${esc(d.themeColor2)}">
+        <span style="color:var(--text-muted);font-size:13px">Dégradé entre tes deux couleurs</span>
+      </div>
+        <label style="margin-top:18px">Style du pseudonyme</label>
+        <div class="preview-card">
+          <div class="preview-banner"${bannerStyle(me.banner)}></div>
+          <div class="preview-body">
+            ${avatarHtml(me, false, false, false)}
+            <div style="margin-top:8px;font-size:19px"><span id="ns-preview-card"></span>${tagHtml(me)}<br>
+              <span style="color:var(--text-muted);font-size:13px">${esc(me.username)}</span></div>
+          </div>
+        </div>
+        <div class="ns-preview-msg">${avatarHtml(me, true)}
+          <span id="ns-preview-msg"></span>
+          <span style="color:var(--text-faint);font-size:12px"> à l'instant</span><br>
+          <span style="margin-left:44px">quelqu'un lit ça ?</span></div>
+        <label>Choisis ta police</label>
+        <div class="ns-grid" id="ns-fonts">
+          ${NAME_FONTS.map(([key, label, stack]) => `
+            <button type="button" class="ns-option ${ns.font === key ? 'selected' : ''}"
+              data-ns-font="${key}" title="${label}" style="font-family:${stack}">Gg</button>`).join('')}
+        </div>
+        <label>Choisis ton effet</label>
+        <div class="ns-grid effects" id="ns-effects">
+          ${NAME_EFFECTS.map(([key, label]) => `
+            <button type="button" class="ns-option ${ns.effect === key ? 'selected' : ''}"
+              data-ns-effect="${key}"><span class="styled-name fx-${key}" data-ns-effect-label
+              style="--nc:${ns.color || '#f23fa5'};--nc2:${ns.color2 || '#5865f2'}">${label}</span></button>`).join('')}
+        </div>
+        <label>Choisis ta couleur</label>
+        <div class="ns-swatches" id="ns-colors">
+          <button type="button" class="ns-swatch ${!ns.color ? 'selected' : ''}" data-ns-color=""
+            title="Couleur par défaut">✖</button>
+          ${swatches.map((c) => `<button type="button" class="ns-swatch ${ns.color === c ? 'selected' : ''}"
+            data-ns-color="${c}" style="background:${c}" title="${c}"></button>`).join('')}
+          <input type="color" id="ns-color-custom" value="${esc(ns.color || '#f23fa5')}" title="Couleur personnalisée">
+          <span style="color:var(--text-muted);font-size:13px">2e couleur (dégradé, néon, pop) :</span>
+          <input type="color" id="ns-color2-custom" value="${esc(ns.color2 || '#5865f2')}" title="Deuxième couleur">
+        </div>
+        <p class="notice hidden" id="settings-notice"></p>
+        </div>
+      </div></div>
+      <footer>
+        <button class="btn ghost" id="ns-random" style="margin-right:auto">🎲 Surprends-moi</button>
+        <button class="btn ghost" id="ns-cancel">Annuler</button>
+        <button class="btn blue" id="ns-apply">Appliquer</button>
+      </footer>`, true);
+    const notice = (msg, ok = false) => {
+      const el = $('#settings-notice');
+      if (!el) return;
+      el.textContent = msg; el.className = 'notice ' + (ok ? 'ok' : 'err');
+    };
+    const refreshNsPreview = () => {
+      const html = styledNameHtml(me.displayName, ns);
+      $('#ns-preview-card').innerHTML = html;
+      $('#ns-preview-msg').innerHTML = html;
+      document.querySelectorAll('[data-ns-effect-label]').forEach((el) => {
+        el.style.setProperty('--nc', ns.color || '#f23fa5');
+        el.style.setProperty('--nc2', ns.color2 || '#5865f2');
+      });
+    };
+    refreshNsPreview();
+    document.querySelectorAll('[data-ns-font]').forEach((b) => {
+      b.onclick = () => {
+        ns.font = b.dataset.nsFont;
+        document.querySelectorAll('[data-ns-font]').forEach((x) =>
+          x.classList.toggle('selected', x === b));
+        refreshNsPreview();
+      };
+    });
+    document.querySelectorAll('[data-ns-effect]').forEach((b) => {
+      b.onclick = () => {
+        ns.effect = b.dataset.nsEffect;
+        document.querySelectorAll('[data-ns-effect]').forEach((x) =>
+          x.classList.toggle('selected', x === b));
+        refreshNsPreview();
+      };
+    });
+    document.querySelectorAll('[data-ns-color]').forEach((b) => {
+      b.onclick = () => {
+        ns.color = b.dataset.nsColor || null;
+        document.querySelectorAll('[data-ns-color]').forEach((x) =>
+          x.classList.toggle('selected', x === b));
+        if (ns.color) $('#ns-color-custom').value = ns.color;
+        refreshNsPreview();
+      };
+    });
+    $('#ns-color-custom').oninput = (e) => {
+      ns.color = e.target.value;
+      document.querySelectorAll('[data-ns-color]').forEach((x) => x.classList.remove('selected'));
+      refreshNsPreview();
+    };
+    $('#ns-color2-custom').oninput = (e) => { ns.color2 = e.target.value; refreshNsPreview(); };
+    $('#ns-random').onclick = () => {
+      const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+      ns.font = pick(NAME_FONTS)[0];
+      ns.effect = pick(NAME_EFFECTS)[0];
+      ns.color = pick(swatches);
+      ns.color2 = pick(swatches);
+      openSettingsModal(d, 'esthetique');
+    };
+  document.querySelectorAll('[data-theme-option]').forEach((b) => {
+    b.onclick = () => {
+      d.theme = b.dataset.themeOption;
+      document.querySelectorAll('[data-theme-option]').forEach((x) =>
+        x.classList.toggle('selected', x === b));
+      $('#settings-theme-colors').classList.toggle('hidden', d.theme !== 'personnalise');
+      applyTheme(d.theme, d.themeColor1, d.themeColor2);
+    };
+  });
+  const onThemeColor = () => {
+    d.themeColor1 = $('#settings-theme-color1').value;
+    d.themeColor2 = $('#settings-theme-color2').value;
+    if (d.theme === 'personnalise') applyTheme(d.theme, d.themeColor1, d.themeColor2);
+  };
+  $('#settings-theme-color1').oninput = onThemeColor;
+  $('#settings-theme-color2').oninput = onThemeColor;
+    wireSettingsNav((next) => openSettingsModal(d, next));
+    $('#ns-cancel').onclick = () => { applyThemeFromMe(false); closeModal(); };
+    $('#ns-apply').onclick = async () => {
+      try {
+        state = await api('/api/profile', { method: 'PUT', body: {
+          theme: d.theme, themeColor1: d.themeColor1, themeColor2: d.themeColor2,
+          nameStyle: ns } });
+        d.nameStyle = { ...state.me.nameStyle };
+        applyThemeFromMe();
+        render();
+        notice('Esthétique enregistrée ✓', true);
+        companionReact('settings', 'happy', 'tu met le mode romantique ?');
+      } catch (ex) { notice(ex.message); }
+    };
+    return;
+  }
   openModal(`${modalHead('Paramètres du profil')}
     <div class="body"><div class="settings-layout">
-      ${settingsNavHtml('profil', [['profil', 'Profil'], ['tags', 'Tags'], ['compagnon', 'Compagnon'], ['installation', 'Installation']])}
+      ${settingsNavHtml('profil', [['profil', 'Profil'], ['esthetique', 'Esthétique'], ['tags', 'Tags'], ['compagnon', 'Compagnon'], ['installation', 'Installation']])}
       <div class="settings-content">
       <div class="preview-card">
         <div class="preview-banner" id="settings-banner-preview"${bannerStyle(d.banner)}></div>
@@ -3094,21 +3321,6 @@ function openSettingsModal(draft = null, tab = 'profil') {
       <button class="btn blue" id="settings-photo-btn">Changer la photo de profil</button>
       <label>Bannière du profil</label>
       ${bannerControlsHtml('settings')}
-      <label>Thème</label>
-      <div class="theme-options">
-        ${THEME_LABELS.map(([key, label, swatch]) => `
-          <button type="button" class="theme-option ${d.theme === key ? 'selected' : ''}"
-            data-theme-option="${key}">
-            <span class="theme-swatch" style="background:${key === 'personnalise'
-              ? `linear-gradient(135deg, ${d.themeColor1}, ${d.themeColor2})` : swatch}"></span>${label}
-          </button>`).join('')}
-      </div>
-      <div class="color-row ${d.theme === 'personnalise' ? '' : 'hidden'}" id="settings-theme-colors">
-        <input type="color" id="settings-theme-color1" value="${esc(d.themeColor1)}">
-        <span>→</span>
-        <input type="color" id="settings-theme-color2" value="${esc(d.themeColor2)}">
-        <span style="color:var(--text-muted);font-size:13px">Dégradé entre tes deux couleurs</span>
-      </div>
       <p class="notice hidden" id="settings-notice"></p>
       </div>
     </div></div>
@@ -3170,28 +3382,11 @@ function openSettingsModal(draft = null, tab = 'profil') {
     beforeCrop: capture,
     reopen: () => openSettingsModal(d),
   });
-  document.querySelectorAll('[data-theme-option]').forEach((b) => {
-    b.onclick = () => {
-      d.theme = b.dataset.themeOption;
-      document.querySelectorAll('[data-theme-option]').forEach((x) =>
-        x.classList.toggle('selected', x === b));
-      $('#settings-theme-colors').classList.toggle('hidden', d.theme !== 'personnalise');
-      applyTheme(d.theme, d.themeColor1, d.themeColor2);
-    };
-  });
-  const onThemeColor = () => {
-    d.themeColor1 = $('#settings-theme-color1').value;
-    d.themeColor2 = $('#settings-theme-color2').value;
-    if (d.theme === 'personnalise') applyTheme(d.theme, d.themeColor1, d.themeColor2);
-  };
-  $('#settings-theme-color1').oninput = onThemeColor;
-  $('#settings-theme-color2').oninput = onThemeColor;
   $('#settings-save').onclick = async () => {
     capture();
     try {
       state = await api('/api/profile', { method: 'PUT', body: {
         displayName: d.displayName, username: d.username,
-        theme: d.theme, themeColor1: d.themeColor1, themeColor2: d.themeColor2,
         banner: d.banner, bio: d.bio } });
       applyThemeFromMe();
       closeModal(); render();
