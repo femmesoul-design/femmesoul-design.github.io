@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lust</title>
 <link rel="icon" type="image/png" id="favicon">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Baloo+2:wght@700&family=Cinzel:wght@700&family=Cormorant+Garamond:ital,wght@1,700&family=Dancing+Script:wght@700&family=Fredoka:wght@600&family=JetBrains+Mono:wght@700&family=Oswald:wght@600&family=Playfair+Display:wght@800&family=Rye&family=UnifrakturMaguntia&display=swap" rel="stylesheet">
 <style>
   /* Thèmes : sombre clair (défaut), clair, sombre, éclipse, personnalisé.
      Le personnalisé remplit ces variables en JS depuis deux couleurs. */
@@ -378,7 +381,7 @@
   .ns-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 6px 0 4px; }
   .ns-grid.effects { grid-template-columns: repeat(4, 1fr); }
   .ns-option { background: var(--bg-hover); border: 2px solid transparent; border-radius: 10px;
-    padding: 12px 4px; font-size: 17px; color: var(--text-strong); cursor: pointer; }
+    padding: 12px 4px; font-size: 22px; color: var(--text-strong); cursor: pointer; }
   .ns-option:hover { border-color: var(--border); }
   .ns-option.selected { border-color: var(--accent); }
   .ns-swatches { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 6px 0 4px; }
@@ -386,6 +389,13 @@
     cursor: pointer; display: flex; align-items: center; justify-content: center;
     font-size: 15px; color: var(--text-muted); background: var(--bg-hover); }
   .ns-swatch.selected { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+  .role-icon { width: 18px; height: 18px; object-fit: contain; vertical-align: -3px; margin-left: 4px; }
+  .role-pill { display: inline-flex; align-items: center; gap: 5px; border: 1px solid;
+    border-radius: 6px; padding: 1px 7px; font-size: 12px; font-weight: 700; margin: 2px 4px 2px 0; }
+  .role-pill .role-icon { margin: 0; width: 14px; height: 14px; }
+  .role-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px;
+    background: var(--bg-hover); border-radius: 10px; margin-bottom: 8px; }
+  .role-dot { width: 16px; height: 16px; border-radius: 50%; flex: none; }
   .ns-preview-msg { background: var(--bg-hover); border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
   .voice-member.speaking .avatar { box-shadow: 0 0 0 2px #23a55a; }
   .call-tile .avatar { width: clamp(80px, 16vh, 150px); height: clamp(80px, 16vh, 150px); font-size: 48px; }
@@ -806,17 +816,17 @@ try {
 
 const NAME_FONTS = [
   ['defaut', 'Défaut', 'inherit'],
-  ['serif', 'Serif', 'Georgia, "Times New Roman", serif'],
-  ['arrondie', 'Arrondie', '"Comic Sans MS", "Chalkboard SE", cursive'],
-  ['mono', 'Mono', '"Courier New", monospace'],
-  ['manuscrite', 'Manuscrite', '"Segoe Script", "Brush Script MT", cursive'],
-  ['fantaisie', 'Fantaisie', 'Papyrus, fantasy'],
-  ['impact', 'Impact', 'Impact, "Arial Black", sans-serif'],
-  ['condensee', 'Condensée', '"Arial Narrow", Arial, sans-serif'],
-  ['elegante', 'Élégante', '"Palatino Linotype", Palatino, Georgia, serif'],
-  ['retro', 'Rétro', 'Georgia, serif'],
-  ['bulle', 'Bulle', '"Arial Rounded MT Bold", "Helvetica Rounded", Arial, sans-serif'],
-  ['gothique', 'Gothique', '"Old English Text MT", "UnifrakturMaguntia", serif'],
+  ['serif', 'Serif', '"Playfair Display", Georgia, serif'],
+  ['arrondie', 'Arrondie', '"Baloo 2", "Comic Sans MS", cursive'],
+  ['mono', 'Mono', '"JetBrains Mono", "Courier New", monospace'],
+  ['manuscrite', 'Manuscrite', '"Dancing Script", "Segoe Script", cursive'],
+  ['fantaisie', 'Fantaisie', 'Cinzel, Papyrus, fantasy'],
+  ['impact', 'Impact', 'Anton, Impact, sans-serif'],
+  ['condensee', 'Condensée', 'Oswald, "Arial Narrow", sans-serif'],
+  ['elegante', 'Élégante', '"Cormorant Garamond", Palatino, Georgia, serif'],
+  ['retro', 'Rétro', 'Rye, Georgia, serif'],
+  ['bulle', 'Bulle', 'Fredoka, "Arial Rounded MT Bold", sans-serif'],
+  ['gothique', 'Gothique', 'UnifrakturMaguntia, "Old English Text MT", serif'],
 ];
 const NAME_EFFECTS = [
   ['uni', 'Uni'], ['degrade', 'Dégradé'], ['neon', 'Néon'], ['cartoon', 'Cartoon'],
@@ -837,9 +847,33 @@ function styledNameHtml(displayName, ns) {
   if (!ns || (ns.font === 'defaut' && ns.effect === 'uni' && !ns.color)) return esc(displayName);
   return `<span class="styled-name fx-${esc(ns.effect || 'uni')}" style="${esc(nameStyleCss(ns))}">${esc(displayName)}</span>`;
 }
-function nameHtml(user) {
+function memberRoles(srv, user) {
+  if (!srv || !srv.roles || !user) return [];
+  const member = srv.members.find((m) => m.id === user.id);
+  const ids = (member && member.roleIds) || user.roleIds || [];
+  return srv.roles.filter((r) => ids.includes(r.id));
+}
+function topRole(srv, user) { return memberRoles(srv, user)[0] || null; }
+function roleIconHtml(role) {
+  if (!role || !role.icon) return '';
+  return role.icon.startsWith('data:image/')
+    ? `<img class="role-icon" src="${role.icon}" alt="" title="${esc(role.name)}">`
+    : `<span class="role-icon" title="${esc(role.name)}">${esc(role.icon)}</span>`;
+}
+function rolePillHtml(role) {
+  const c = role.color || '#99aab5';
+  return `<span class="role-pill" style="color:${esc(c)};border-color:${esc(c)}66;background:${esc(c)}1a">${roleIconHtml(role)}${esc(role.name)}</span>`;
+}
+function nameHtml(user, srv = null) {
   if (!user) return 'Inconnu';
-  return styledNameHtml(user.displayName, user.nameStyle);
+  const role = srv ? topRole(srv, user) : null;
+  if (!role) return styledNameHtml(user.displayName, user.nameStyle);
+  // Dans un serveur, la couleur du rôle le plus haut gagne (police perso gardée)
+  const ns = { ...(user.nameStyle || { font: 'defaut', effect: 'uni' }),
+    color: role.color, color2: role.color2,
+    effect: role.style === 'degrade' ? 'degrade'
+      : role.style === 'holographique' ? 'prisme' : 'uni' };
+  return styledNameHtml(user.displayName, ns) + roleIconHtml(role);
 }
 function avatarHtml(user, small = false, dot = false, clickable = true) {
   const inner = user && user.avatar
@@ -1384,7 +1418,7 @@ function renderSidebar() {
         <span class="hash">#</span> ${esc(c.name)}</button>`
     : `<button class="channel" data-voice="${c.id}">🔊 ${esc(c.name)}</button>
       ${srv.voice.filter((v) => v.channelId === c.id).map((v) => `
-        <div class="voice-member ${speakingUsers.has(v.user.id) ? 'speaking' : ''}" data-tile="${v.user.id}">${avatarHtml(v.user, true)}<span data-profile="${v.user.id}">${nameHtml(v.user)}${crownHtml(srv, v.user.id)}${tagHtml(v.user)}</span>
+        <div class="voice-member ${speakingUsers.has(v.user.id) ? 'speaking' : ''}" data-tile="${v.user.id}">${avatarHtml(v.user, true)}<span data-profile="${v.user.id}">${nameHtml(v.user, srv)}${crownHtml(srv, v.user.id)}${tagHtml(v.user)}</span>
           <span>${v.muted ? '🔇' : ''}${v.deafened ? '🎧' : ''}</span></div>`).join('')}`;
   nav.innerHTML = `
     ${srv.banner ? `<div class="server-banner"${bannerStyle(srv.banner)}>
@@ -1508,9 +1542,9 @@ function renderTopbar() {
   if (back) back.onclick = () => { mobilePane = 'list'; render(); };
 }
 
-function friendRow(f, actions = '', crown = '') {
+function friendRow(f, actions = '', crown = '', srv = null) {
   return `<div class="friend-row">${avatarHtml(f, false, true)}
-    <div class="who"><b data-profile="${f.id}">${nameHtml(f)}${crown}${tagHtml(f)}</b><span>${esc(f.username)} · ${f.online ? 'En ligne' : 'Hors ligne'}</span></div>
+    <div class="who"><b data-profile="${f.id}">${nameHtml(f, srv)}${crown}${tagHtml(f)}</b><span>${esc(f.username)} · ${f.online ? 'En ligne' : 'Hors ligne'}</span></div>
     <div class="row-actions">${actions}</div></div>`;
 }
 
@@ -1588,7 +1622,23 @@ function renderRight() {
   const srv = currentServer();
   if (srv) {
     right.innerHTML = `<h2>Membres — ${srv.members.length}</h2>` +
-      srv.members.map((m) => friendRow(m, '', crownHtml(srv, m.id))).join('');
+      (() => {
+        const grouped = new Set();
+        let html = '';
+        for (const role of (srv.roles || []).filter((r) => r.hoist)) {
+          const inRole = srv.members.filter((m) => (m.roleIds || []).includes(role.id));
+          if (!inRole.length) continue;
+          inRole.forEach((m) => grouped.add(m.id));
+          html += `<h2 style="color:${esc(role.color || 'inherit')}">${esc(role.name)} — ${inRole.length}</h2>` +
+            inRole.map((m) => friendRow(m, '', crownHtml(srv, m.id), srv)).join('');
+        }
+        const rest = srv.members.filter((m) => !grouped.has(m.id));
+        if (rest.length) {
+          html += (grouped.size ? '<h2>Membres</h2>' : '') +
+            rest.map((m) => friendRow(m, '', crownHtml(srv, m.id), srv)).join('');
+        }
+        return html;
+      })();
     return;
   }
   const online = state.friends.filter((f) => f.online);
@@ -1632,7 +1682,7 @@ async function loadMessages() {
           ${m.reply ? `<div class="msg-reply-quote">↪ ${m.reply.deleted
             ? '<i>Message supprimé</i>'
             : `<b>@${esc(m.reply.authorName)}</b> ${esc(m.reply.text || (m.reply.hasImage ? '🖼️ Image' : ''))}`}</div>` : ''}
-          <b ${m.author ? `data-profile="${m.author.id}"` : ''}>${m.author ? nameHtml(m.author) : 'Inconnu'}${m.author ? crownHtml(srv, m.author.id) : ''}${tagHtml(m.author)}</b>
+          <b ${m.author ? `data-profile="${m.author.id}"` : ''}>${m.author ? nameHtml(m.author, srv) : 'Inconnu'}${m.author ? crownHtml(srv, m.author.id) : ''}${tagHtml(m.author)}</b>
           <time>${new Date(m.createdAt).toLocaleString('fr-FR')}</time>
           ${m.forwarded ? '<div class="msg-forwarded">↪ Transféré</div>' : ''}
           ${m.text ? `<p class="msg-text">${linkifyText(m.text)}${m.editedAt ? '<span class="msg-edited">(modifié)</span>' : ''}</p>` : ''}
@@ -3410,10 +3460,272 @@ function openServerSettingsModal(serverId, draft = null, tab = 'profil') {
   const d = draft || { name: srv.name, icon: srv.icon || null, banner: srv.banner || null,
     description: srv.description || '',
     tagText: srv.tagText || '', tagBadge: srv.tagBadge || null };
+  if (tab === 'roles') {
+    const roles = srv.roles || [];
+    const editing = d.roleDraft || null; // {id|null, name, color, color2, style, icon, hoist, mentionable}
+    const palette = ['#1abc9c', '#2ecc71', '#3498db', '#9b59b6', '#e91e63', '#f1c40f', '#e67e22',
+      '#e74c3c', '#95a5a6', '#607d8b', '#11806a', '#1f8b4c', '#206694', '#71368a', '#ad1457',
+      '#c27c0e', '#a84300', '#992d22', '#979c9f', '#546e7a'];
+    const roleMembers = editing && editing.id
+      ? srv.members.filter((m) => (m.roleIds || []).includes(editing.id)) : [];
+    openModal(`${modalHead('Paramètres du serveur')}
+      <div class="body"><div class="settings-layout">
+        ${settingsNavHtml('roles', [['profil', 'Profil du serveur'], ['roles', 'Rôles'], ['tag', 'Tag du serveur']])}
+        <div class="settings-content">
+        ${!editing ? `
+          <p style="color:var(--text-muted);font-size:14px;margin-bottom:12px">
+            Crée des rôles avec une couleur et une icône, puis donne-les aux membres
+            de ton serveur. Le rôle le plus haut colore le pseudo dans le serveur.</p>
+          <button type="button" class="btn blue" id="role-create" style="margin-bottom:14px">+ Créer un rôle</button>
+          ${roles.map((r, i) => `
+            <div class="role-row">
+              <span class="role-dot" style="background:${esc(r.color || '#99aab5')}"></span>
+              <div class="who" style="flex:1"><b style="color:${esc(r.color || 'inherit')}">${esc(r.name)}${roleIconHtml(r)}</b>
+                <span>${srv.members.filter((m) => (m.roleIds || []).includes(r.id)).length} membre(s)</span></div>
+              <button type="button" class="btn ghost" data-role-up="${r.id}" ${i === 0 ? 'disabled' : ''} title="Monter">↑</button>
+              <button type="button" class="btn ghost" data-role-down="${r.id}" ${i === roles.length - 1 ? 'disabled' : ''} title="Descendre">↓</button>
+              <button type="button" class="btn blue" data-role-edit="${r.id}">Modifier</button>
+            </div>`).join('') || '<p class="empty">Aucun rôle pour le moment.</p>'}
+        ` : `
+          <button type="button" class="btn ghost" id="role-back" style="margin-bottom:12px">← Retour aux rôles</button>
+          <label for="role-name">Nom du rôle</label>
+          <input id="role-name" maxlength="40" value="${esc(editing.name)}" placeholder="Ex : Modo">
+          <label>Style de rôle</label>
+          <div class="ns-grid effects" style="grid-template-columns:repeat(3,1fr)">
+            ${[['solide', 'Solide'], ['degrade', 'Dégradé'], ['holographique', 'Holographique']].map(([k, label]) => `
+              <button type="button" class="ns-option ${editing.style === k ? 'selected' : ''}" data-role-style="${k}">
+                <span class="styled-name ${k === 'degrade' ? 'fx-degrade' : k === 'holographique' ? 'fx-prisme' : 'fx-uni'}"
+                  data-role-style-label style="--nc:${esc(editing.color || '#99aab5')};--nc2:${esc(editing.color2 || '#5865f2')}">${label}</span>
+              </button>`).join('')}
+          </div>
+          <label>Couleur du rôle</label>
+          <div class="ns-swatches">
+            ${palette.map((c) => `<button type="button" class="ns-swatch ${editing.color === c ? 'selected' : ''}"
+              data-role-color="${c}" style="background:${c};width:30px;height:30px" title="${c}"></button>`).join('')}
+            <input type="color" id="role-color-custom" value="${esc(editing.color || '#99aab5')}" title="Couleur personnalisée">
+            <span style="color:var(--text-muted);font-size:13px">2e couleur (dégradé) :</span>
+            <input type="color" id="role-color2-custom" value="${esc(editing.color2 || '#5865f2')}">
+          </div>
+          <label>Icône de rôle</label>
+          <div class="badge-grid" id="role-icons">
+            ${TAG_BADGE_PRESETS.map((emoji) => `<button type="button" data-role-icon="${emoji}"
+              class="${editing.icon === emoji ? 'selected' : ''}">${emoji}</button>`).join('')}
+            ${editing.icon && editing.icon.startsWith('data:image/')
+              ? `<button type="button" class="selected"><img src="${editing.icon}" alt=""></button>` : ''}
+          </div>
+          <div class="banner-actions">
+            <input type="file" id="role-icon-file" accept="image/*" class="hidden">
+            <button type="button" class="btn blue" id="role-icon-upload">Choisir une image…</button>
+            <button type="button" class="btn ghost" id="role-icon-delete">Supprimer l'icône</button>
+          </div>
+          <label style="display:flex;justify-content:space-between;align-items:center;margin-top:16px">
+            Afficher les membres ayant ce rôle séparément
+            <input type="checkbox" id="role-hoist" ${editing.hoist ? 'checked' : ''} style="width:20px;height:20px"></label>
+          <label style="display:flex;justify-content:space-between;align-items:center">
+            Permettre à tout le monde de @mentionner ce rôle
+            <input type="checkbox" id="role-mentionable" ${editing.mentionable ? 'checked' : ''} style="width:20px;height:20px"></label>
+          <div class="ns-preview-msg">${avatarHtml(state.me, true)}
+            <span id="role-preview"></span>
+            <span style="color:var(--text-faint);font-size:12px"> à l'instant</span><br>
+            <span style="margin-left:44px">les roches sont vraiment vieilles</span></div>
+          ${editing.id ? `
+          <label style="margin-top:18px">Gérer les membres (${roleMembers.length})</label>
+          <button type="button" class="btn blue" id="role-add-members" style="margin-bottom:10px">Ajouter des membres</button>
+          ${roleMembers.map((m) => `
+            <div class="role-row">${avatarHtml(m, true)}
+              <div class="who" style="flex:1"><b>${nameHtml(m)}</b><span>${esc(m.username)}</span></div>
+              <button type="button" class="btn danger" data-role-remove="${m.id}">Retirer</button>
+            </div>`).join('') || '<p class="empty">Aucun membre n\'a ce rôle.</p>'}
+          ` : '<p style="color:var(--text-muted);font-size:13px;margin-top:14px">Enregistre le rôle pour pouvoir l\'attribuer aux membres.</p>'}
+        `}
+        <p class="notice hidden" id="srv-notice"></p>
+        </div>
+      </div></div>
+      <footer>
+        ${editing && editing.id ? '<button class="btn danger" id="role-delete" style="margin-right:auto">Supprimer le rôle</button>' : ''}
+        <button class="btn ghost" id="roles-close">Fermer</button>
+        ${editing ? '<button class="btn blue" id="role-save">Enregistrer</button>' : ''}
+      </footer>`, true);
+    const notice = (msg, ok = false) => {
+      const el = $('#srv-notice');
+      if (!el) return;
+      el.textContent = msg; el.className = 'notice ' + (ok ? 'ok' : 'err');
+    };
+    wireSettingsNav((next) => openServerSettingsModal(serverId, d, next));
+    $('#roles-close').onclick = closeModal;
+    const refreshSrv = () => state.servers.find((x) => x.id === serverId);
+    if (!editing) {
+      $('#role-create').onclick = () => {
+        d.roleDraft = { id: null, name: 'nouveau rôle', color: '#99aab5', color2: '#5865f2',
+          style: 'solide', icon: null, hoist: false, mentionable: false };
+        openServerSettingsModal(serverId, d, 'roles');
+      };
+      document.querySelectorAll('[data-role-edit]').forEach((b) => {
+        b.onclick = () => {
+          const r = roles.find((x) => x.id === b.dataset.roleEdit);
+          d.roleDraft = { ...r };
+          openServerSettingsModal(serverId, d, 'roles');
+        };
+      });
+      const move = async (id, dir) => {
+        const ids = roles.map((r) => r.id);
+        const i = ids.indexOf(id);
+        const j = i + dir;
+        if (j < 0 || j >= ids.length) return;
+        [ids[i], ids[j]] = [ids[j], ids[i]];
+        try {
+          state = await api(`/api/servers/${serverId}/roles/reorder`,
+            { method: 'POST', body: { ids } });
+          render(); openServerSettingsModal(serverId, d, 'roles');
+        } catch (ex) { notice(ex.message); }
+      };
+      document.querySelectorAll('[data-role-up]').forEach((b) => { b.onclick = () => move(b.dataset.roleUp, -1); });
+      document.querySelectorAll('[data-role-down]').forEach((b) => { b.onclick = () => move(b.dataset.roleDown, 1); });
+      return;
+    }
+    // Éditeur de rôle
+    const captureRole = () => {
+      editing.name = $('#role-name').value;
+      editing.hoist = $('#role-hoist').checked;
+      editing.mentionable = $('#role-mentionable').checked;
+      return editing;
+    };
+    const refreshPreview = () => {
+      const ns = { font: (state.me.nameStyle || {}).font || 'defaut',
+        color: editing.color, color2: editing.color2,
+        effect: editing.style === 'degrade' ? 'degrade'
+          : editing.style === 'holographique' ? 'prisme' : 'uni' };
+      $('#role-preview').innerHTML = styledNameHtml(state.me.displayName, ns) + roleIconHtml(editing);
+      document.querySelectorAll('[data-role-style-label]').forEach((el) => {
+        el.style.setProperty('--nc', editing.color || '#99aab5');
+        el.style.setProperty('--nc2', editing.color2 || '#5865f2');
+      });
+    };
+    refreshPreview();
+    $('#role-back').onclick = () => { d.roleDraft = null; openServerSettingsModal(serverId, d, 'roles'); };
+    document.querySelectorAll('[data-role-style]').forEach((b) => {
+      b.onclick = () => {
+        captureRole(); editing.style = b.dataset.roleStyle;
+        openServerSettingsModal(serverId, d, 'roles');
+      };
+    });
+    document.querySelectorAll('[data-role-color]').forEach((b) => {
+      b.onclick = () => {
+        editing.color = b.dataset.roleColor;
+        document.querySelectorAll('[data-role-color]').forEach((x) =>
+          x.classList.toggle('selected', x === b));
+        $('#role-color-custom').value = editing.color;
+        refreshPreview();
+      };
+    });
+    $('#role-color-custom').oninput = (e) => { editing.color = e.target.value; refreshPreview(); };
+    $('#role-color2-custom').oninput = (e) => { editing.color2 = e.target.value; refreshPreview(); };
+    document.querySelectorAll('[data-role-icon]').forEach((b) => {
+      b.onclick = () => { captureRole(); editing.icon = b.dataset.roleIcon; openServerSettingsModal(serverId, d, 'roles'); };
+    });
+    $('#role-icon-delete').onclick = () => { captureRole(); editing.icon = null; openServerSettingsModal(serverId, d, 'roles'); };
+    $('#role-icon-upload').onclick = () => $('#role-icon-file').click();
+    $('#role-icon-file').onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      captureRole();
+      handleUpload(file, {
+        shape: 'circle', gifMax: 300_000,
+        onDone: (data) => { editing.icon = data; openServerSettingsModal(serverId, d, 'roles'); },
+        onCancel: () => openServerSettingsModal(serverId, d, 'roles'),
+        onError: notice,
+      });
+    };
+    $('#role-save').onclick = async () => {
+      captureRole();
+      try {
+        const body = { name: editing.name, color: editing.color, color2: editing.color2,
+          style: editing.style, icon: editing.icon, hoist: editing.hoist,
+          mentionable: editing.mentionable };
+        state = editing.id
+          ? await api(`/api/servers/${serverId}/roles/${editing.id}`, { method: 'PUT', body })
+          : await api(`/api/servers/${serverId}/roles`, { method: 'POST', body });
+        const fresh = refreshSrv();
+        if (!editing.id && fresh.roles.length) d.roleDraft = { ...fresh.roles[0] };
+        render(); openServerSettingsModal(serverId, d, 'roles');
+        const n = $('#srv-notice');
+        if (n) { n.textContent = 'Rôle enregistré ✓'; n.className = 'notice ok'; }
+      } catch (ex) { notice(ex.message); }
+    };
+    const delBtn = $('#role-delete');
+    if (delBtn) {
+      let armed = false;
+      delBtn.onclick = async () => {
+        if (!armed) { armed = true; delBtn.textContent = 'Confirmer la suppression ?'; return; }
+        try {
+          state = await api(`/api/servers/${serverId}/roles/${editing.id}`, { method: 'DELETE' });
+          d.roleDraft = null;
+          render(); openServerSettingsModal(serverId, d, 'roles');
+        } catch (ex) { notice(ex.message); }
+      };
+    }
+    document.querySelectorAll('[data-role-remove]').forEach((b) => {
+      b.onclick = async () => {
+        captureRole();
+        try {
+          state = await api(`/api/servers/${serverId}/roles/${editing.id}/members/${b.dataset.roleRemove}`,
+            { method: 'DELETE' });
+          render(); openServerSettingsModal(serverId, d, 'roles');
+        } catch (ex) { notice(ex.message); }
+      };
+    });
+    const addBtn = $('#role-add-members');
+    if (addBtn) {
+      addBtn.onclick = () => {
+        captureRole();
+        const candidates = srv.members.filter((m) => !(m.roleIds || []).includes(editing.id));
+        openModal(`${modalHead('Ajouter des membres')}
+          <div class="body">
+            <p style="color:var(--text-muted);font-size:14px;margin-bottom:12px">
+              Sélectionne les membres à ajouter au rôle <b>${esc(editing.name)}</b></p>
+            <input id="role-add-search" placeholder="Rechercher des membres" autocomplete="off">
+            <div id="role-add-list" style="margin-top:12px"></div>
+            <p class="notice hidden" id="role-add-notice"></p>
+          </div>
+          <footer>
+            <button class="btn ghost" id="role-add-cancel">Annuler</button>
+            <button class="btn blue" id="role-add-confirm">Ajouter</button>
+          </footer>`, true);
+        const renderCandidates = () => {
+          const q = $('#role-add-search').value.trim().toLowerCase();
+          const list = candidates.filter((m) =>
+            m.displayName.toLowerCase().includes(q) || m.username.toLowerCase().includes(q));
+          $('#role-add-list').innerHTML = list.map((m) => `
+            <label class="role-row" style="cursor:pointer">
+              <input type="checkbox" data-role-add="${m.id}" style="width:18px;height:18px">
+              ${avatarHtml(m, true)}
+              <span class="who" style="flex:1"><b>${nameHtml(m)}</b><span>${esc(m.username)}</span></span>
+            </label>`).join('') || '<p class="empty">Aucun membre à ajouter.</p>';
+        };
+        $('#role-add-search').oninput = renderCandidates;
+        renderCandidates();
+        $('#role-add-cancel').onclick = () => openServerSettingsModal(serverId, d, 'roles');
+        $('#role-add-confirm').onclick = async () => {
+          const ids = [...document.querySelectorAll('[data-role-add]:checked')]
+            .map((c) => c.dataset.roleAdd);
+          if (!ids.length) { openServerSettingsModal(serverId, d, 'roles'); return; }
+          try {
+            state = await api(`/api/servers/${serverId}/roles/${editing.id}/members`,
+              { method: 'POST', body: { userIds: ids } });
+            render(); openServerSettingsModal(serverId, d, 'roles');
+          } catch (ex) {
+            const n = $('#role-add-notice');
+            n.textContent = ex.message; n.className = 'notice err';
+          }
+        };
+      };
+    }
+    return;
+  }
   if (tab === 'tag') {
     openModal(`${modalHead('Paramètres du serveur')}
       <div class="body"><div class="settings-layout">
-        ${settingsNavHtml('tag', [['profil', 'Profil du serveur'], ['tag', 'Tag du serveur']])}
+        ${settingsNavHtml('tag', [['profil', 'Profil du serveur'], ['roles', 'Rôles'], ['tag', 'Tag du serveur']])}
         <div class="settings-content">
           <p style="color:var(--text-muted);font-size:14px;margin-bottom:12px">
             Crée un tag que les membres de ton serveur peuvent afficher à côté de leur pseudo !
@@ -3512,7 +3824,7 @@ function openServerSettingsModal(serverId, draft = null, tab = 'profil') {
     : esc((d.name || '?').trim().charAt(0).toUpperCase());
   openModal(`${modalHead('Paramètres du serveur')}
     <div class="body"><div class="settings-layout">
-      ${settingsNavHtml('profil', [['profil', 'Profil du serveur'], ['tag', 'Tag du serveur']])}
+      ${settingsNavHtml('profil', [['profil', 'Profil du serveur'], ['roles', 'Rôles'], ['tag', 'Tag du serveur']])}
       <div class="settings-content">
       <div class="preview-card">
         <div class="preview-banner" id="srv-banner-preview"${bannerStyle(d.banner)}></div>
