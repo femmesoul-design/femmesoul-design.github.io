@@ -2322,28 +2322,54 @@ function stopScreenShare(notify) {
 // Indicateur « parle » (anneau vert façon Discord)
 const speakingUsers = new Set();
 let audioCtx = null;
+const speakingWatchers = new Set();
 function watchSpeaking(stream, userId) {
+  const key = userId + ':' + stream.id;
+  if (speakingWatchers.has(key)) return;
+  speakingWatchers.add(key);
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
     const source = audioCtx.createMediaStreamSource(stream);
     const analyser = audioCtx.createAnalyser();
-    analyser.fftSize = 512;
+    analyser.fftSize = 1024;
     source.connect(analyser);
-    const data = new Uint8Array(analyser.frequencyBinCount);
+    // Relier à la sortie (volume 0) : sinon Chrome ne fait pas circuler
+    // le son du micro local dans l'analyseur et il ne voit que du silence.
+    const silence = audioCtx.createGain();
+    silence.gain.value = 0;
+    analyser.connect(silence);
+    silence.connect(audioCtx.destination);
+    const data = new Uint8Array(analyser.fftSize);
+    let lastLoud = 0;
     const tick = () => {
-      if (!rtc.peers.has(userId) && !(state && userId === state.me.id && rtc.room)) return;
-      analyser.getByteFrequencyData(data);
-      const level = data.reduce((a, b) => a + b, 0) / data.length;
-      const speaking = level > 12;
+      if (!rtc.peers.has(userId) && !(state && userId === state.me.id && rtc.room)) {
+        speakingWatchers.delete(key);
+        if (speakingUsers.delete(userId)) {
+          document.querySelectorAll(`[data-tile="${userId}"]`)
+            .forEach((el) => el.classList.remove('speaking'));
+        }
+        return;
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      analyser.getByteTimeDomainData(data);
+      let sum = 0;
+      for (let i = 0; i < data.length; i++) {
+        const v = (data[i] - 128) / 128;
+        sum += v * v;
+      }
+      const rms = Math.sqrt(sum / data.length);
+      if (rms > 0.012) lastLoud = Date.now();
+      const speaking = Date.now() - lastLoud < 350;
       if (speaking !== speakingUsers.has(userId)) {
         if (speaking) speakingUsers.add(userId); else speakingUsers.delete(userId);
         document.querySelectorAll(`[data-tile="${userId}"]`)
           .forEach((el) => el.classList.toggle('speaking', speaking));
       }
-      setTimeout(tick, 150);
+      setTimeout(tick, 100);
     };
     tick();
-  } catch { /* pas d'analyseur */ }
+  } catch { speakingWatchers.delete(key); }
 }
 // Tuiles vocales façon 2e capture
 function tileBannerStyle(user) {
