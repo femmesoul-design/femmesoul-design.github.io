@@ -1331,6 +1331,8 @@ function renderSidebar() {
       ${collapsedCategories.has(cat.id) ? '' :
         channelsOf(cat).map(channelHtml).join('')}`).join('')}`;
   $('#server-menu-btn').onclick = (e) => {
+    e.stopPropagation(); // sinon le clic referme le menu aussitôt ouvert
+    if (document.getElementById('context-menu')) { closeContextMenu(); return; }
     const rect = e.currentTarget.getBoundingClientRect();
     openSimpleMenu([
       { label: '👥 Inviter sur le serveur', action: () => openInviteModal(srv) },
