@@ -355,6 +355,15 @@
     .call-tiles.count-3 .call-tile:first-child { width: calc(50% - 9px); }
   }
   .call-tile.speaking { border-color: #23a55a; }
+  .msg.pending { opacity: .45; }
+  .msg.failed { opacity: .75; }
+  .msg.failed .msg-text { color: #f23f43; }
+  .msg-state { font-size: 12px; color: var(--text-faint); margin-left: 8px; }
+  .call-tile.connecting { filter: grayscale(.85); opacity: .65; }
+  .voice-member.connecting { opacity: .55; filter: grayscale(.85); }
+  .connecting-badge { position: absolute; top: 14px; left: 14px; z-index: 2;
+    background: rgba(0,0,0,.65); color: #fff; font-size: 12px; font-weight: 800;
+    padding: 3px 9px; border-radius: 6px; }
   /* Pseudo personnalisé (onglet Esthétique) */
   .styled-name { font-weight: 800; }
   .styled-name.fx-uni { color: var(--nc, inherit); }
@@ -680,6 +689,7 @@ let view = { kind: 'friends', tab: 'online' }; // friends | dm | server
 let mobilePane = 'list'; // téléphone : 'list' (messages) ou 'content' (discussion)
 let muted = false, deafened = false, voiceWhere = null;
 let modMuted = false, modDeafened = false;
+let voiceConnecting = false;
 let messageAuthors = {};
 
 // Sur GitHub Pages (.io), l'interface appelle le serveur Lust hébergé
@@ -688,6 +698,25 @@ let messageAuthors = {};
 const API_BASE = location.hostname.endsWith('.github.io')
   ? 'https://lust.femmesoul-design.workers.dev'
   : '';
+function saveStateCache(data) {
+  try {
+    localStorage.setItem('lust_state_cache', JSON.stringify(data));
+  } catch {
+    // Trop gros (bannières image…) : on garde une version allégée
+    try {
+      const light = JSON.parse(JSON.stringify(data, (k, v) =>
+        (typeof v === 'string' && v.startsWith('data:image/') && v.length > 60000) ? null : v));
+      localStorage.setItem('lust_state_cache', JSON.stringify(light));
+    } catch { /* cache impossible, tant pis */ }
+  }
+}
+function loadStateCache() {
+  try {
+    const raw = localStorage.getItem('lust_state_cache');
+    const data = raw ? JSON.parse(raw) : null;
+    return data && data.me && data.servers ? data : null;
+  } catch { return null; }
+}
 async function api(path, options = {}, retried = false) {
   const token = localStorage.getItem('lust_token');
   let res;
@@ -716,6 +745,7 @@ async function api(path, options = {}, retried = false) {
   if (data.token && (path === '/api/login' || path === '/api/register')) {
     localStorage.setItem('lust_token', data.token);
   }
+  if (data.me && data.servers) saveStateCache(data);
   return data;
 }
 
@@ -1436,7 +1466,7 @@ function renderSidebar() {
         <span class="hash">#</span> ${esc(c.name)}</button>`
     : `<button class="channel" data-voice="${c.id}">🔊 ${esc(c.name)}</button>
       ${srv.voice.filter((v) => v.channelId === c.id).map((v) => `
-        <div class="voice-member ${speakingUsers.has(v.user.id) ? 'speaking' : ''}" data-tile="${v.user.id}">${avatarHtml(v.user, true)}<span data-profile="${v.user.id}">${nameHtml(v.user, srv)}${crownHtml(srv, v.user.id)}${tagHtml(v.user)}</span>
+        <div class="voice-member ${speakingUsers.has(v.user.id) ? 'speaking' : ''} ${voiceConnecting && v.user.id === state.me.id ? 'connecting' : ''}" data-tile="${v.user.id}">${avatarHtml(v.user, true)}<span data-profile="${v.user.id}">${nameHtml(v.user, srv)}${crownHtml(srv, v.user.id)}${tagHtml(v.user)}</span>
           <span>${v.muted ? '🔇' : ''}${v.deafened ? '🎧' : ''}</span></div>`).join('')}`;
   nav.innerHTML = `
     ${srv.banner ? `<div class="server-banner"${bannerStyle(srv.banner)}>
@@ -1678,19 +1708,39 @@ function messagesUrl() {
   return null;
 }
 let currentMessages = [];
+let displayedMessagesKey = null;
 let editingMessageId = null;
-async function loadMessages() {
-  const url = messagesUrl();
-  if (!url || editingMessageId || document.getElementById('context-menu')) return;
+const messageCache = new Map();
+try {
+  const raw = localStorage.getItem('lust_msg_cache');
+  if (raw) Object.entries(JSON.parse(raw)).forEach(([k, v]) => messageCache.set(k, v));
+} catch { /* cache illisible */ }
+function persistMessageCache() {
   try {
-    const data = await api(url);
-    data.messages.forEach((m) => { if (m.author) messageAuthors[m.author.id] = m.author; });
-    const box = $('#messages');
-    const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
-    const srv = currentServer();
-    currentMessages = data.messages;
-    box.innerHTML = data.messages.map((m) => `
-      <div class="msg" data-msg-id="${m.id}">${avatarHtml(m.author)}
+    const obj = {};
+    for (const [k, msgs] of messageCache) {
+      obj[k] = msgs.filter((m) => !m.pending && !m.failed).slice(-40).map((m) => ({
+        ...m, image: null, cachedImage: !!m.image,
+        author: m.author ? { ...m.author, banner: null,
+          avatar: m.author.avatar && m.author.avatar.length > 60000 ? null : m.author.avatar } : null,
+      }));
+    }
+    localStorage.setItem('lust_msg_cache', JSON.stringify(obj));
+  } catch { /* plein */ }
+}
+function messagesKey() {
+  if (view.kind === 'dm') return 'dm:' + view.userId;
+  if (view.kind === 'server' && view.channelId) return 'srv:' + view.channelId;
+  return null;
+}
+function renderMessages(messages) {
+  const box = $('#messages');
+  if (!box) return;
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 160;
+  const srv = currentServer();
+  currentMessages = messages;
+  box.innerHTML = messages.map((m) => `
+      <div class="msg ${m.pending ? 'pending' : ''} ${m.failed ? 'failed' : ''}" data-msg-id="${m.id}">${avatarHtml(m.author)}
         <div class="msg-tools">
           <button type="button" data-msg-react="${m.id}" title="Ajouter une réaction">☺</button>
           <button type="button" data-msg-reply="${m.id}" title="Répondre">↩️</button>
@@ -1702,11 +1752,14 @@ async function loadMessages() {
             : `<b>@${esc(m.reply.authorName)}</b> ${esc(m.reply.text || (m.reply.hasImage ? '🖼️ Image' : ''))}`}</div>` : ''}
           <b ${m.author ? `data-profile="${m.author.id}"` : ''}>${m.author ? nameHtml(m.author, srv) : 'Inconnu'}${m.author ? crownHtml(srv, m.author.id) : ''}${tagHtml(m.author)}</b>
           <time>${new Date(m.createdAt).toLocaleString('fr-FR')}</time>
+          ${m.pending ? '<span class="msg-state">envoi…</span>' : ''}
+          ${m.failed ? '<span class="msg-state">⚠️ échec — clique pour réessayer</span>' : ''}
           ${m.forwarded ? '<div class="msg-forwarded">↪ Transféré</div>' : ''}
           ${m.text ? `<p class="msg-text">${linkifyText(m.text)}${m.editedAt ? '<span class="msg-edited">(modifié)</span>' : ''}</p>` : ''}
           ${inviteTokensIn(m.text).map((t) =>
             `<div class="invite-embed-slot" data-invite-embed="${t}"></div>`).join('')}
-          ${m.image ? `<img class="msg-image" src="${m.image}" alt="Image envoyée" title="Cliquer pour agrandir / copier">` : ''}
+          ${m.image ? `<img class="msg-image" src="${m.image}" alt="Image envoyée" title="Cliquer pour agrandir / copier">`
+            : m.cachedImage ? '<p class="msg-text">🖼️ Image</p>' : ''}
           ${(m.reactions && m.reactions.length) ? `<div class="msg-reactions">
             ${m.reactions.map((r) => `<button type="button" class="reaction-pill ${r.mine ? 'mine' : ''}"
               data-reaction="${m.id}" data-emoji="${esc(r.emoji)}" title="Réagir ${esc(r.emoji)}">
@@ -1715,15 +1768,61 @@ async function loadMessages() {
           </div>` : ''}
         </div></div>`).join('')
       || '<p class="empty">Aucun message ici. À toi de commencer !</p>';
-    wireMessageActions(box);
-    box.querySelectorAll('[data-invite-embed]').forEach((slot) => {
-      fillInviteEmbed(slot, slot.dataset.inviteEmbed);
-    });
-    box.querySelectorAll('.msg-image').forEach((img) => {
-      img.onclick = () => openImageModal(img.src);
-    });
-    if (nearBottom) box.scrollTop = box.scrollHeight;
+  wireMessageActions(box);
+  box.querySelectorAll('[data-invite-embed]').forEach((slot) => {
+    fillInviteEmbed(slot, slot.dataset.inviteEmbed);
+  });
+  box.querySelectorAll('.msg-image').forEach((img) => {
+    img.onclick = () => openImageModal(img.src);
+  });
+  box.querySelectorAll('.msg.failed').forEach((el) => {
+    el.onclick = () => retryFailedMessage(el.dataset.msgId);
+  });
+  if (nearBottom || messages.some((m) => m.pending)) box.scrollTop = box.scrollHeight;
+}
+async function loadMessages() {
+  const url = messagesUrl();
+  const key = messagesKey();
+  if (!url || editingMessageId || document.getElementById('context-menu')) return;
+  // Cache d'abord : la conversation s'affiche tout de suite
+  if (key && key !== displayedMessagesKey && messageCache.has(key)) {
+    renderMessages(messageCache.get(key));
+  }
+  displayedMessagesKey = key;
+  try {
+    const data = await api(url);
+    if (messagesKey() !== key) return; // on a changé de conversation entre-temps
+    data.messages.forEach((m) => { if (m.author) messageAuthors[m.author.id] = m.author; });
+    const pending = (messageCache.get(key) || []).filter((m) => m.pending || m.failed);
+    const merged = [...data.messages, ...pending];
+    if (key) { messageCache.set(key, merged); persistMessageCache(); }
+    renderMessages(merged);
   } catch { /* la vue a peut-être changé */ }
+}
+async function retryFailedMessage(tempId) {
+  const key = messagesKey();
+  const list = messageCache.get(key) || [];
+  const msg = list.find((m) => m.id === tempId);
+  if (!msg) return;
+  msg.failed = false; msg.pending = true;
+  renderMessages(list);
+  await deliverMessage(key, msg);
+}
+async function deliverMessage(key, temp) {
+  try {
+    const data = await api(temp.url, { method: 'POST', body: {
+      text: temp.text, ...(temp.image ? { image: temp.image } : {}),
+      ...(temp.replyToId ? { replyToId: temp.replyToId } : {}) } });
+    const list = (messageCache.get(key) || []).filter((m) => m.id !== temp.id);
+    if (data.message) list.push(data.message);
+    messageCache.set(key, list);
+    persistMessageCache();
+    if (messagesKey() === key) renderMessages(list);
+    loadMessages();
+  } catch {
+    temp.pending = false; temp.failed = true;
+    if (messagesKey() === key) renderMessages(messageCache.get(key) || []);
+  }
 }
 let pendingImage = null;
 function showPendingImage() {
@@ -1800,17 +1899,21 @@ $('#composer-form').addEventListener('submit', async (e) => {
   const image = pendingImage;
   const replyToId = replyingTo ? replyingTo.id : null;
   input.value = ''; pendingImage = null; showPendingImage();
-  try {
-    await api(url, { method: 'POST', body: {
-      text, ...(image ? { image } : {}), ...(replyToId ? { replyToId } : {}) } });
-    if (view.kind === 'dm') {
-      companionReact('dm', 'blazed', "c'est mieux quand tu parles à moi...");
-    }
-    setReplyingTo(null);
-    loadMessages();
-  } catch (ex) {
-    alert(ex.message); input.value = text; pendingImage = image; showPendingImage();
+  setReplyingTo(null);
+  // Message optimiste : visible tout de suite, un peu transparent pendant l'envoi
+  const key = messagesKey();
+  const temp = {
+    id: 'tmp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+    author: state.me, text, image, replyToId, url,
+    createdAt: Date.now(), reactions: [], pending: true,
+  };
+  const list = [...(messageCache.get(key) || currentMessages), temp];
+  messageCache.set(key, list);
+  renderMessages(list);
+  if (view.kind === 'dm') {
+    companionReact('dm', 'blazed', "c'est mieux quand tu parles à moi...");
   }
+  deliverMessage(key, temp);
 });
 // Agrandir une image reçue, la copier ou la télécharger
 function openImageModal(src) {
@@ -2063,16 +2166,36 @@ async function joinVoice(serverId, channelId) {
     rtc.tilesVisible = true; renderCallTiles(); return;
   }
   if (rtc.room && rtc.kind === 'dm') { toast('Termine d\'abord ton appel 📞'); return; }
+  // Optimiste : on apparaît tout de suite dans le vocal, en gris, pendant
+  // que le micro et la connexion se mettent en place.
+  voiceWhere = { serverId, channelId };
+  voiceConnecting = true;
+  rtc.room = `srv:${serverId}:${channelId}`; rtc.kind = 'server'; rtc.tilesVisible = true;
+  const srvNow = state.servers.find((x) => x.id === serverId);
+  if (srvNow && !srvNow.voice.some((v) => v.user.id === state.me.id)) {
+    srvNow.voice.push({ channelId, user: state.me, muted, deafened });
+  }
+  render(); renderCallTiles(true);
   try {
-    state = await api('/api/voice/join', { method: 'POST', body: { serverId, channelId, muted, deafened } });
-    voiceWhere = { serverId, channelId };
+    const [, ] = await Promise.all([
+      api('/api/voice/join', { method: 'POST', body: { serverId, channelId, muted, deafened } })
+        .then((fresh) => { state = fresh; }),
+      ensureMic(),
+    ]);
     const srv = state.servers.find((x) => x.id === serverId);
     const peers = srv ? srv.voice.filter((v) => v.channelId === channelId)
       .map((v) => v.user.id) : [];
     await rtcJoinRoom(`srv:${serverId}:${channelId}`, 'server', peers);
     peers.forEach((id) => { if (id !== state.me.id) rtcSignal(id, 'hello'); });
-    render();
-  } catch (ex) { alert(ex.message); }
+    voiceConnecting = false;
+    render(); renderCallTiles(true);
+  } catch (ex) {
+    voiceConnecting = false;
+    voiceWhere = null;
+    rtc.room = null; rtc.kind = null;
+    render(); renderCallTiles(true);
+    alert(ex.message);
+  }
 }
 async function leaveVoice() {
   rtcLeaveRoom(true);
@@ -2101,7 +2224,7 @@ function renderVoicePanel() {
   const channel = srv && srv.channels.find((c) => c.id === voiceWhere.channelId);
   panel.classList.remove('hidden');
   panel.innerHTML = `
-    <div class="status">📶 Voix connectée</div>
+    <div class="status">${voiceConnecting ? '⏳ Connexion au vocal…' : '📶 Voix connectée'}</div>
     <div class="where">${esc(channel ? channel.name : '')} / ${esc(srv ? srv.name : '')}</div>
     <div class="controls">
       <button id="voice-mute" title="Micro">${muted ? '🔇' : '🎤'}</button>
@@ -2539,7 +2662,9 @@ function tileBannerStyle(user) {
 function callTileHtml(user, isMe) {
   const peer = isMe ? null : rtc.peers.get(user.id);
   const sharing = isMe ? rtc.sharing : !!(peer && peer.sharing);
-  return `<div class="call-tile ${sharing ? 'sharing' : ''} ${speakingUsers.has(user.id) ? 'speaking' : ''}" data-tile="${user.id}"${tileBannerStyle(user)}>
+  const connecting = isMe && voiceConnecting;
+  return `<div class="call-tile ${sharing ? 'sharing' : ''} ${speakingUsers.has(user.id) ? 'speaking' : ''} ${connecting ? 'connecting' : ''}" data-tile="${user.id}"${tileBannerStyle(user)}>
+    ${connecting ? '<span class="connecting-badge">Connexion…</span>' : ''}
     ${sharing ? '<span class="live-badge">EN DIRECT</span>' : ''}
     <div class="call-tile-video" data-video-for="${user.id}"></div>
     <div class="call-tile-avatar">${avatarHtml(user, false, false, false)}</div>
@@ -2555,7 +2680,7 @@ function renderCallTiles(force = false) {
     lastCallSignature = '';
     return;
   }
-  const signature = [rtc.room, muted, deafened, rtc.sharing,
+  const signature = [rtc.room, muted, deafened, rtc.sharing, voiceConnecting,
     ...[...rtc.peers.entries()].map(([id, peer]) => id + ':' + peer.sharing +
       ':' + volumeFor(id).muted)].join('|');
   if (!force && overlay && signature === lastCallSignature) return;
@@ -4158,11 +4283,28 @@ setInterval(async () => {
   });
 });
 (async () => {
-  renderAuth();
+  const cached = localStorage.getItem('lust_token') ? loadStateCache() : null;
+  if (cached) {
+    // Déjà connecté : on entre tout de suite, le serveur rafraîchit derrière
+    state = cached;
+    enterApp();
+  } else {
+    renderAuth();
+  }
   try {
     state = await api('/api/state');
     enterApp();
-  } catch { /* pas encore connecté */ }
+    render();
+  } catch {
+    if (cached) {
+      // Session vraiment expirée : retour à la connexion
+      localStorage.removeItem('lust_state_cache');
+      state = null;
+      $('#app').classList.add('hidden');
+      $('#auth').classList.remove('hidden');
+      renderAuth();
+    }
+  }
 })();
 </script>
 </body>
